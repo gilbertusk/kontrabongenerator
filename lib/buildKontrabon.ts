@@ -4,7 +4,7 @@ import JSZip from "jszip";
 import { terbilangUang, Currency } from "./terbilang";
 import { orderRows } from "./orderRows";
 import { escapeXml, numberCell, textCell } from "./sheetXml";
-import { DEFAULT_TEMPLATE, TemplateId } from "./templates";
+import { DEFAULT_TEMPLATE, TemplateId, orderRuleOf } from "./templates";
 
 /**
  * Kontrabon dibuat dengan cara MENGISI file template asli di `lib/template/`,
@@ -465,8 +465,10 @@ export async function buildKontrabonFile(
     throw new Error("Template kontrabon tidak lengkap (sheet/workbook/styles).");
   }
 
-  // otomatis: kronologis, invoice ber-No. PO sama dikumpulkan jadi satu blok
-  const rows = input.keepOrder ? [...input.rows] : orderRows(input.rows);
+  // otomatis: aturan urutan template (BAL: blok No. PO; Luminor: Flight Number)
+  const rows = input.keepOrder
+    ? [...input.rows]
+    : orderRows(input.rows, orderRuleOf(input.template ?? DEFAULT_TEMPLATE));
   const total = rows.reduce((sum, r) => sum + rowAmount(r, currency), 0);
   const lastRow = spec.firstDataRow + rows.length - 1;
 
