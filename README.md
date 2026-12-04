@@ -27,7 +27,11 @@ app/
   AppTopbar.tsx           -> baris atas semua halaman (logo, menu, perusahaan)
   TopNav.tsx              -> menu: Kontrabon | Internal Use Free Qty | Internal Use Reject
   FileDrop.tsx            -> kotak upload/drag file .xlsx (dipakai kedua menu)
+  DragHandle.tsx          -> pegangan ⠿ untuk menyeret baris invoice
+  useRowDrag.ts           -> logika seret-lepas baris + tombol panah atas/bawah
+  orderHelp.ts            -> teks penjelasan urutan invoice (Otomatis/Manual)
   downloadFile.ts         -> simpan file hasil API ke komputer user
+  format.ts               -> format nominal tabel & tanggal (input date, dokumen)
   Intro.tsx               -> layar pembuka logo BAL 3D
   Help.tsx                -> asisten chat + lapor masalah ke WhatsApp
   layout.tsx              -> layout dasar + font IBM Plex Sans/Mono
@@ -46,8 +50,8 @@ lib/
   buildInternalUse.ts     -> isi template upload Internal Use ECOUNT
   sheetParsing.ts         -> pembantu baca sel Excel (dipakai kedua parser)
   sheetXml.ts             -> pembantu tulis XML sheet (dipakai kedua builder)
-  orderRows.ts            -> urutan invoice di kontrabon
-  templates.ts            -> daftar template kontrabon (BAL, JOLIE, JULIUS)
+  orderRows.ts            -> urutan invoice di kontrabon (otomatis, manual, seret-lepas)
+  templates.ts            -> daftar template kontrabon (BAL, JOLIE, JULIUS) + aturan urutannya
   helpTopics.ts           -> isi jawaban asisten + pencocokan ketikan bebas
   buildKontrabon.ts       -> isi template kontrabon dengan data invoice
   terbilang.ts            -> konversi nominal ke terbilang (Rupiah & USD)
@@ -243,6 +247,28 @@ Sel yang diisi otomatis oleh website:
 | Kembali Tanggal (bila diisi)           | B13        | B13     | B13            |
 | nama customer (di atas "Tanda Terima") | E26        | F25     | E25            |
 | tabel rincian invoice                  | mulai baris 32 | mulai baris 32 | mulai baris 31 |
+
+### Urutan invoice
+
+- **Otomatis** (default), aturannya per template (`orderRule` di
+  `lib/templates.ts`, dijalankan `orderRows` di `lib/orderRows.ts`):
+  - **BAL** (`tanggal-po`): tanggal lama ke baru, invoice ber-No. PO sama
+    dikumpulkan jadi satu blok.
+  - **JOLIE & JULIUS** (`tanggal-flight`): murni tanggal lama ke baru;
+    tanggal sama diurut menurut Flight Number (angka dibaca sebagai angka,
+    jadi KLL10/1064 sebelum KLL11/0164; kosong di belakang). Tanpa blok PO.
+- **Seret baris**: setiap baris punya pegangan ⠿ di paling kiri. Seret ke
+  posisi baru (garis hitam menunjukkan tempat lepasnya), atau fokus ke
+  pegangannya lalu tekan panah atas/bawah. Begitu ada baris yang
+  dipindah, urutan otomatis berganti ke **Manual** dan nomor urut 1..n
+  mengikuti posisi barunya. Baris yang tidak dicentang ikut pindah tapi
+  tetap tidak ikut di-export.
+- **Manual**: checklist dan kolom No. jadi satu kotak nomor yang bisa
+  diketik langsung. Setelah kotaknya ditinggal, nomor dirapatkan lagi jadi
+  1..n (sama dengan nomor di file), kecuali masih ada nomor dobel. Kalau
+  nomor yang diketik tidak sama dengan urutan baris di layar, seret-lepas
+  berikutnya tetap menghormati nomor itu (`alignToExportOrder`).
+- Ganti file, customer, atau mata uang mengembalikan urutan ke Otomatis.
 
 ### Catatan pengingat di file hasil
 

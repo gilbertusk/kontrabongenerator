@@ -1,3 +1,4 @@
+import type { OrderRule } from "./orderRows";
 import type { Currency } from "./terbilang";
 
 /**
@@ -17,6 +18,8 @@ export interface TemplateInfo {
   currencies: readonly Currency[];
   /** contoh No. Kontrabon untuk placeholder input */
   numberExample: string;
+  /** urutan otomatis invoice (lihat `orderRows.ts`) */
+  orderRule: OrderRule;
 }
 
 export const TEMPLATE_LIST: readonly TemplateInfo[] = [
@@ -26,6 +29,7 @@ export const TEMPLATE_LIST: readonly TemplateInfo[] = [
     description: "PT Berlian Artha Label. Tersedia Rupiah & Dollar.",
     currencies: ["IDR", "USD"],
     numberExample: "BAL-2609027",
+    orderRule: "tanggal-po",
   },
   {
     id: "JOLIE",
@@ -33,6 +37,7 @@ export const TEMPLATE_LIST: readonly TemplateInfo[] = [
     description: "Luminor, rekening a.n. Jolie Yang & Julius Suripto. Rupiah saja.",
     currencies: ["IDR"],
     numberExample: "LMN-2609001",
+    orderRule: "tanggal-flight",
   },
   {
     id: "JULIUS",
@@ -40,6 +45,7 @@ export const TEMPLATE_LIST: readonly TemplateInfo[] = [
     description: "Luminor, rekening a.n. Julius Suripto atau Liris Limar. Rupiah saja.",
     currencies: ["IDR"],
     numberExample: "LMN-2609001",
+    orderRule: "tanggal-flight",
   },
 ];
 
@@ -47,6 +53,11 @@ export const DEFAULT_TEMPLATE: TemplateId = "BAL";
 
 export function findTemplate(id: string | undefined): TemplateInfo | undefined {
   return TEMPLATE_LIST.find((t) => t.id === id);
+}
+
+/** Aturan urutan otomatis template ini; template tak dikenal ikut BAL. */
+export function orderRuleOf(id: string | undefined): OrderRule {
+  return findTemplate(id)?.orderRule ?? "tanggal-po";
 }
 
 export function supportsCurrency(id: TemplateId, currency: Currency): boolean {

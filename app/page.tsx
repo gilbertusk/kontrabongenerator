@@ -10,30 +10,29 @@ import {
   numberRows,
   duplicateManualNumbers,
   ManualNumbers,
+  applyOrder,
+  reorderByDrag,
+  DropTarget,
 } from "@/lib/orderRows";
 import Intro from "./Intro";
 import Help from "./Help";
 import AppTopbar from "./AppTopbar";
 import FileDrop from "./FileDrop";
+import DragHandle from "./DragHandle";
+import { useRowDrag } from "./useRowDrag";
+import { formatAmount, todayInputValue, toDocumentDate } from "./format";
 import { readApiError, saveResponseAsFile } from "./downloadFile";
+import { OrderMode, orderHelp } from "./orderHelp";
 import {
   TEMPLATE_LIST,
   DEFAULT_TEMPLATE,
   TemplateId,
   findTemplate,
+  orderRuleOf,
   supportsCurrency,
 } from "@/lib/templates";
 
 type Currency = "IDR" | "USD";
-
-/** Otomatis: urut tanggal + blok No. PO. Manual: user mengetik nomor urutnya. */
-type OrderMode = "auto" | "manual";
-
-const ORDER_HELP: Record<OrderMode, string> = {
-  auto: "Urut tanggal lama ke baru; No. PO sama dijadikan satu blok.",
-  manual:
-    "Ketik nomor urut di kolom kiri. Yang dikosongkan tidak ikut di-export.",
-};
 
 const CURRENCY_PREFIX: Record<Currency, string> = { IDR: "Rp", USD: "$" };
 
@@ -42,30 +41,9 @@ const CURRENCY_HELP: Record<Currency, string> = {
   USD: 'Nilai diambil dari kolom "Total Foreign Currency Amount".',
 };
 
-function formatAmount(n: number): string {
-  return new Intl.NumberFormat("id-ID", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(n || 0);
-}
-
 /** Nilai yang dipakai sebagai "Jumlah", sesuai mata uang kontrabon. */
 function amountOf(row: EcountRow, currency: Currency): number | null {
   return currency === "USD" ? row.foreignAmount : row.amount || 0;
-}
-
-function todayInputValue(): string {
-  const d = new Date();
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const dd = String(d.getDate()).padStart(2, "0");
-  return `${yyyy}-${mm}-${dd}`;
-}
-
-/** "2026-09-25" -> "25/09/2026" (format yang dipakai di dokumen kontrabon). */
-function toDocumentDate(inputValue: string): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(inputValue);
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : inputValue;
 }
 
 export default function Page() {
@@ -78,10 +56,13 @@ export default function Page() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [orderMode, setOrderMode] = useState<OrderMode>("auto");
   const [manualNo, setManualNo] = useState<ManualNumbers>({});
+  /** mode manual: urutan baris di tabel hasil seret-lepas; null = otomatis */
+  const [manualOrder, setManualOrder] = useState<string[] | null>(null);
 
   const [currency, setCurrency] = useState<Currency>("IDR");
   const [templateId, setTemplateId] = useState<TemplateId>(DEFAULT_TEMPLATE);
   const template = findTemplate(templateId) ?? TEMPLATE_LIST[0];
+  const orderRule = orderRuleOf(templateId);
 
   function changeTemplate(id: TemplateId) {
     setTemplateId(id);
@@ -102,15 +83,18 @@ export default function Page() {
     const rows = selectedCustomer
       ? parseResult.rows.filter((r) => r.customer === selectedCustomer)
       : parseResult.rows;
-    // urutan tampil = urutan di Excel: kronologis, No. PO sama jadi satu blok
-    return orderRows(rows);
-  }, [parseResult, selectedCustomer]);
+    // urutan tampil = urutan di Excel, sesuai aturan urutan template
+    return orderRows(rows, orderRule);
+  }, [parseResult, selectedCustomer, orderRule]);
+
+  /** Urutan baris di tabel: otomatis, atau hasil seret-lepas di mode manual. */
+  const displayRows = useMemo(
+    () => (orderMode === "manual" ? applyOrder(rowsForCustomer, manualOrder) : rowsForCustomer),
+    [orderMode, rowsForCustomer, manualOrder]
+  );
 
   /** No. PO yang dipakai >1 invoice -> nomor grup, untuk menyorot barisnya. */
-  const poGroups = useMemo(
-    () => duplicatePoGroups(rowsForCustomer),
-    [rowsForCustomer]
-  );
+  const poGroups = useMemo(() => duplicatePoGroups(displayRows), [displayRows]);
 
   /** File ECOUNT ini punya kolom "Total Foreign Currency Amount" yang terisi? */
   const hasForeignAmount = useMemo(
@@ -151,14 +135,20 @@ export default function Page() {
   /** Kontrabon USD: baris tanpa nilai USD (tidak dicentang otomatis). */
   const noUsdRows = selectableRows.filter(lacksUsdAmount);
 
-  /** Pilih `rows` di kedua mode sekaligus: dicentang & dinomori 1..n. */
-  function selectRows(rows: EcountRow[]) {
-    setSelectedIds(new Set(rows.map((r) => r.id)));
-    setManualNo(numberRows(orderRows(rows)));
+  /**
+   * Pilih `rows` di kedua mode sekaligus: dicentang & dinomori 1..n mengikuti
+   * `order` (default: urutan yang sedang tampil di tabel).
+   */
+  function selectRows(rows: EcountRow[], order: readonly EcountRow[] = displayRows) {
+    const ids = new Set(rows.map((r) => r.id));
+    setSelectedIds(ids);
+    setManualNo(numberRows(order.filter((r) => ids.has(r.id))));
   }
 
   useEffect(() => {
-    selectRows(autoSelectableRows);
+    // file / customer / mata uang baru: kembali ke urutan otomatis
+    selectRows(autoSelectableRows, rowsForCustomer);
+    setManualOrder(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCustomer, parseResult, currency]);
 
@@ -208,16 +198,30 @@ export default function Page() {
   /** Invoice yang ikut di-export, SUDAH dalam urutan final di file Excel. */
   const selectedRows =
     orderMode === "manual"
-      ? orderManually(selectableRows, manualNo)
-      : orderRows(rowsForCustomer.filter((r) => selectedIds.has(r.id)));
+      ? orderManually(displayRows, manualNo)
+      : orderRows(rowsForCustomer.filter((r) => selectedIds.has(r.id)), orderRule);
 
   function changeOrderMode(mode: OrderMode) {
     if (mode === orderMode) return;
     // bawa pilihan & urutan saat ini ke mode berikutnya
     setSelectedIds(new Set(selectedRows.map((r) => r.id)));
     setManualNo(numberRows(selectedRows));
+    setManualOrder(null);
     setOrderMode(mode);
   }
+
+  /** Seret-lepas: baris pindah, dan urutan jadi manual mengikuti posisi barunya. */
+  function moveRow(id: string, target: DropTarget) {
+    const exportIds = selectedRows.map((r) => r.id);
+    const moved = reorderByDrag(displayRows.map((r) => r.id), exportIds, id, target);
+    if (!moved) return;
+    setManualOrder(moved.order);
+    setManualNo(moved.numbers);
+    setSelectedIds(new Set(Object.keys(moved.numbers)));
+    setOrderMode("manual");
+  }
+
+  const drag = useRowDrag(displayRows.map((r) => r.id), moveRow);
 
   const allSelected =
     selectableRows.length > 0 && selectedRows.length === selectableRows.length;
@@ -233,6 +237,12 @@ export default function Page() {
           manualNo
         )
       : new Set<number>();
+
+  /** Kotak nomor ditinggal: rapatkan jadi 1..n (= nomor di file), kecuali masih ada yang dobel. */
+  function tidyNumbers() {
+    if (duplicateNumbers.size === 0) setManualNo(numberRows(selectedRows));
+  }
+
   const totalSelected = selectedRows.reduce(
     (s, r) => s + (amountOf(r, currency) || 0),
     0
@@ -412,10 +422,10 @@ export default function Page() {
                 className={orderMode === "manual" ? "on" : ""}
                 onClick={() => changeOrderMode("manual")}
               >
-                Manual (nomor)
+                Manual
               </button>
             </div>
-            <p className="helper">{ORDER_HELP[orderMode]}</p>
+            <p className="helper">{orderHelp(orderMode, orderRule)}</p>
           </section>
 
           <section>
@@ -505,7 +515,7 @@ export default function Page() {
             <p>
               {blocker ||
                 `${selectedRows.length} invoice terpilih${
-                  dateRange ? ` · ${dateRange}` : ""
+                  dateRange ? ` Â· ${dateRange}` : ""
                 }`}
             </p>
           </div>
@@ -575,21 +585,24 @@ export default function Page() {
               <table className="invoices">
                 <thead>
                   <tr>
-                    <th className={orderMode === "manual" ? "order" : "cb"}>
-                      {orderMode === "manual" ? (
-                        "Urut"
-                      ) : (
-                        <input
-                          type="checkbox"
-                          checked={allSelected}
-                          onChange={() =>
-                            selectRows(allSelected ? [] : selectableRows)
-                          }
-                          aria-label="Pilih semua invoice"
-                        />
-                      )}
-                    </th>
-                    <th className="no">No.</th>
+                    <th className="grip" />
+                    {orderMode === "manual" ? (
+                      <th className="order">No.</th>
+                    ) : (
+                      <>
+                        <th className="cb">
+                          <input
+                            type="checkbox"
+                            checked={allSelected}
+                            onChange={() =>
+                              selectRows(allSelected ? [] : selectableRows)
+                            }
+                            aria-label="Pilih semua invoice"
+                          />
+                        </th>
+                        <th className="no">No.</th>
+                      </>
+                    )}
                     <th>{parseResult?.available.sjNo ? "Invoice / No. SJ" : "Invoice"}</th>
                     <th>Tanggal</th>
                     <th
@@ -611,13 +624,13 @@ export default function Page() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rowsForCustomer.map((r, i) => {
+                  {displayRows.map((r, i) => {
                     const noUsd = lacksUsdAmount(r);
                     const key = poKey(r.poCustomer);
                     const group = poGroups.get(key);
                     const inGroup = group !== undefined;
-                    const prevKey = poKey(rowsForCustomer[i - 1]?.poCustomer ?? "");
-                    const nextKey = poKey(rowsForCustomer[i + 1]?.poCustomer ?? "");
+                    const prevKey = poKey(displayRows[i - 1]?.poCustomer ?? "");
+                    const nextKey = poKey(displayRows[i + 1]?.poCustomer ?? "");
                     const cls = [
                       // tanpa nilai USD: redup selama belum dipilih
                       noUsd && !exportNo.has(r.id) ? "off" : "",
@@ -625,6 +638,7 @@ export default function Page() {
                       inGroup ? `po-group po-group-${group % 2}` : "",
                       inGroup && prevKey !== key ? "po-first" : "",
                       inGroup && nextKey !== key ? "po-last" : "",
+                      drag.rowClass(r.id),
                     ]
                       .filter(Boolean)
                       .join(" ");
@@ -637,7 +651,14 @@ export default function Page() {
                             ? "Tidak punya nilai USD; kalau dicentang, JUMLAH ($) ditulis 0"
                             : undefined
                         }
+                        {...drag.rowProps(r.id)}
                       >
+                        <td className="grip">
+                          <DragHandle
+                            label={`invoice ${r.invoiceNo}`}
+                            {...drag.handleProps(r.id)}
+                          />
+                        </td>
                         {orderMode === "manual" ? (
                           <td className="order">
                             <input
@@ -652,20 +673,23 @@ export default function Page() {
                               onChange={(e) =>
                                 setRowNumber(r.id, e.target.value)
                               }
+                              onBlur={tidyNumbers}
                               aria-label={`Nomor urut invoice ${r.invoiceNo}`}
                             />
                           </td>
                         ) : (
-                          <td className="cb">
-                            <input
-                              type="checkbox"
-                              checked={selectedIds.has(r.id)}
-                              onChange={() => toggleRow(r.id)}
-                              aria-label={`Pilih invoice ${r.invoiceNo}`}
-                            />
-                          </td>
+                          <>
+                            <td className="cb">
+                              <input
+                                type="checkbox"
+                                checked={selectedIds.has(r.id)}
+                                onChange={() => toggleRow(r.id)}
+                                aria-label={`Pilih invoice ${r.invoiceNo}`}
+                              />
+                            </td>
+                            <td className="no mono">{exportNo.get(r.id) ?? ""}</td>
+                          </>
                         )}
-                        <td className="no mono">{exportNo.get(r.id) ?? ""}</td>
                         <td className="mono">
                           {r.invoiceNo}
                           {r.invoiceNoSource === "sj" && (
@@ -754,7 +778,7 @@ export default function Page() {
             <span className="inline-msg ok">{successMsg}</span>
           )}
           {!errorMsg && !successMsg && (
-            <span className="inline-msg">{ORDER_HELP[orderMode]}</span>
+            <span className="inline-msg">{orderHelp(orderMode, orderRule)}</span>
           )}
           <button
             className="btn-primary"
