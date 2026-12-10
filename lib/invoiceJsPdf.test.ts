@@ -38,7 +38,6 @@ describe("buildInvoicesPdf", () => {
       "DITAGIHKAN KEPADA:",
       "SHILE BALLAD",
       "Nero Saklar2 Gang & 1 Gang",
-      "Shopee",
       "TOTAL TAGIHAN",
       "Terbilang: Delapan Puluh Ribu Delapan Puluh",
       "Hormat kami,",
@@ -50,6 +49,26 @@ describe("buildInvoicesPdf", () => {
     }
     // Harga Satuan, Jumlah, Total Tagihan
     expect(lines.filter((l) => l === "Rp 80,080")).toHaveLength(3);
+    // seperti contoh: nama toko tidak dicetak di bawah deskripsi
+    expect(lines).not.toContain("Shopee");
+  });
+
+  it("invoice Gaji Tukang: 'Gaji Tukang Periode ...', tanggal 2 digit, terbilang diakhiri Rupiah", async () => {
+    const gaji = line({
+      dateIso: "2026-11-06",
+      toko: "Gaji Tukang",
+      barang: "Periode 30 Okt 2026 - 06 Nov 2026",
+      nominal: 16533263,
+    });
+    const [text] = await pdfPageTexts(await buildInvoicesPdf(numberInvoices([gaji], NOV, 86), "gaji"));
+    const lines = text.split("\n");
+    expect(lines).toContain("No. Invoice: INV/JS/11/2026/086");
+    expect(lines).toContain("Tanggal: 06 November 2026");
+    expect(lines).toContain("Gaji Tukang Periode 30 Okt 2026 - 06 Nov 2026");
+    expect(lines).toContain(
+      "Terbilang: Enam Belas Juta Lima Ratus Tiga Puluh Tiga Ribu Dua Ratus Enam Puluh Tiga Rupiah"
+    );
+    expect(lines.filter((l) => l === "Rp 16,533,263")).toHaveLength(3);
   });
 
   it("beberapa invoice = beberapa halaman, masing-masing dengan nomornya", async () => {
@@ -68,9 +87,9 @@ describe("buildInvoicesPdf", () => {
       "Biaya Lembur Supir & Kenek Saat Pengantaran 4 jam dan Penjemputan 1 Jam (per jam 25.000) ≥ ✓";
     const [text] = await pdfPageTexts(await buildInvoicesPdf(numberInvoices([line({ barang })], NOV, 1), "x"));
     const lines = text.split("\n");
-    // baris deskripsi digambar berurutan, lalu nama toko di bawahnya
+    // baris deskripsi digambar berurutan, lalu Qty "1"
     const first = lines.findIndex((l) => l.startsWith("Biaya"));
-    const descLines = lines.slice(first, lines.indexOf("Shopee", first));
+    const descLines = lines.slice(first, lines.indexOf("1", first));
     expect(descLines.length).toBeGreaterThan(1);
     expect(descLines.join(" ")).toBe(barang.replace("≥", "?").replace("✓", "?"));
   });

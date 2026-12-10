@@ -1,4 +1,4 @@
-import { formatRupiah } from "@/lib/invoiceJs";
+import { formatRupiah, isGajiTukang } from "@/lib/invoiceJs";
 import type { RekapRow } from "@/lib/parseRekapPengeluaran";
 
 /** "2026-11-01" -> "01/11/2026" */
@@ -23,7 +23,7 @@ type Props = {
   onToggleAll: () => void;
 };
 
-/** Transaksi di sheet bulan terpilih; yang dicentang jadi invoice. */
+/** Transaksi di sheet bulan terpilih (urut nomor invoice); yang dicentang jadi invoice. */
 export default function InvoiceJsTable({
   rows,
   selectedIds,
@@ -88,6 +88,11 @@ export default function InvoiceJsTable({
                 </td>
                 <td className="desc" title={row.toko}>
                   {row.toko}
+                  {isGajiTukang(row) && (
+                    <span className="badge" title="Gaji Tukang dapat nomor invoice paling akhir">
+                      GAJI
+                    </span>
+                  )}
                 </td>
                 <td className="desc wide" title={row.barang}>
                   {row.barang}

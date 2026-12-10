@@ -1,12 +1,16 @@
+import { terbilangAngka } from "./terbilang";
+
 /**
  * Aturan invoice JS -> SHILE BALLAD (menu Invoice JS):
- * 1 baris transaksi di sheet bulanan = 1 invoice, nomor INV/JS/MM/YYYY/NNN
- * berurutan mengikuti urutan baris, Qty 1, Harga Satuan = Jumlah = Nominal.
+ * 1 baris transaksi di sheet bulanan = 1 invoice, nomor INV/JS/MM/YYYY/NNN.
+ * Belanja dinomori dulu sesuai urutan baris, Gaji Tukang dapat nomor paling
+ * akhir (pola invoice Oktober). Qty 1, Harga Satuan = Jumlah = Nominal.
  */
 
 export const ISSUER = "JS";
 export const CUSTOMER = "SHILE BALLAD";
 export const CUSTOMER_SIGN = "SHILE";
+export const GAJI_TUKANG = "Gaji Tukang";
 
 /** Satu transaksi yang ditagihkan (dikirim browser ke server). */
 export interface InvoiceJsLine {
@@ -17,6 +21,22 @@ export interface InvoiceJsLine {
   /** Rupiah, maksimal 2 desimal */
   nominal: number;
   pembayaran: string;
+  /** nomor baris di Excel, untuk Rekap xlsx */
+  excelRow?: number;
+}
+
+type LineText = Pick<InvoiceJsLine, "toko" | "barang">;
+
+const GAJI_TUKANG_PREFIX = /^gaji\s+tukang\b/i;
+
+/** Baris upah tukang mingguan: Nama Toko "Gaji Tukang". */
+export function isGajiTukang({ toko, barang }: LineText): boolean {
+  return GAJI_TUKANG_PREFIX.test(toko.trim()) || GAJI_TUKANG_PREFIX.test(barang.trim());
+}
+
+/** Urutan penomoran: belanja sesuai urutan baris, lalu Gaji Tukang. */
+export function orderForInvoicing<T extends LineText>(lines: readonly T[]): T[] {
+  return [...lines.filter((l) => !isGajiTukang(l)), ...lines.filter(isGajiTukang)];
 }
 
 export interface JsInvoice extends InvoiceJsLine {
@@ -70,6 +90,28 @@ export function formatTanggalPanjang(dateIso: string): string {
   return `${day} ${MONTHS[month - 1]} ${year}`;
 }
 
+/** Tanggal di invoice: Gaji Tukang memakai tanggal 2 digit ("06 November 2026"). */
+export function invoiceDate(line: InvoiceJsLine): string {
+  if (!isGajiTukang(line)) return formatTanggalPanjang(line.dateIso);
+  const { year, month, day } = dateParts(line.dateIso);
+  return `${pad2(day)} ${MONTHS[month - 1]} ${year}`;
+}
+
+/** Deskripsi baris tabel: Nama Barang, atau "Gaji Tukang Periode ..." untuk upah tukang. */
+export function invoiceDescription(line: LineText): string {
+  const barang = line.barang.trim();
+  if (isGajiTukang(line)) {
+    return GAJI_TUKANG_PREFIX.test(barang) ? barang : `${GAJI_TUKANG} ${barang}`.trim();
+  }
+  return barang || line.toko.trim();
+}
+
+/** Terbilang tanpa "Rupiah"; invoice Gaji Tukang diakhiri "Rupiah" seperti contohnya. */
+export function invoiceTerbilang(line: InvoiceJsLine): string {
+  const words = terbilangAngka(line.nominal);
+  return isGajiTukang(line) ? `${words} Rupiah` : words;
+}
+
 /** "Nov 2026" */
 export function periodLabel(period: InvoicePeriod): string {
   return `${MONTHS_SHORT[period.month - 1]} ${period.year}`;
@@ -89,30 +131,33 @@ export function formatRupiah(amount: number): string {
   return `Rp ${sign}${whole}${fraction}`;
 }
 
-function safeFilePart(text: string, max: number): string {
-  return text
-    .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, max)
-    .trim();
+/** "Mitra 10 (PT Catur ...)" -> "Mitra_10": tanpa bagian dalam kurung & tanda baca. */
+function fileToko(toko: string): string {
+  return toko
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/[^A-Za-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, FILE_TOKO_MAX)
+    .replace(/_+$/, "");
 }
 
-/** "INV-JS-11-2026-001 Shopee 01 Nov.pdf" */
+/** "001_Shopee_01_nov.pdf" (NNN_NamaToko_TanggalBulan), seperti file contoh. */
 export function invoiceFileName(invoice: JsInvoice): string {
   const { month, day } = dateParts(invoice.dateIso);
   const parts = [
-    invoice.number.replace(/\//g, "-"),
-    safeFilePart(invoice.toko, FILE_TOKO_MAX),
-    `${pad2(day)} ${MONTHS_SHORT[month - 1]}`,
+    String(invoice.seq).padStart(3, "0"),
+    fileToko(invoice.toko),
+    pad2(day),
+    MONTHS_SHORT[month - 1].toLowerCase(),
   ];
-  return `${parts.filter(Boolean).join(" ")}.pdf`;
+  return `${parts.filter(Boolean).join("_")}.pdf`;
 }
 
 export interface OutputNames {
   zip: string;
   combined: string;
   ringkasan: string;
+  rekap: string;
   folder: string;
 }
 
@@ -122,6 +167,7 @@ export function outputNames(period: InvoicePeriod): OutputNames {
     zip: `${base}.zip`,
     combined: `${base}.pdf`,
     ringkasan: `Ringkasan ${base}.pdf`,
+    rekap: `Rekap Invoice JS ${periodLabelLong(period)}.xlsx`,
     folder: `${base} per invoice`,
   };
 }

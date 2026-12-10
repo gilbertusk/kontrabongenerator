@@ -1,5 +1,6 @@
 import JSZip from "jszip";
 import { PDFDocument } from "pdf-lib";
+import * as XLSX from "xlsx";
 import { describe, expect, it } from "vitest";
 import { buildInvoiceJsZip } from "./buildInvoiceJs";
 import type { InvoiceJsLine } from "./invoiceJs";
@@ -12,7 +13,7 @@ const lines: InvoiceJsLine[] = [
 ];
 
 describe("buildInvoiceJsZip", () => {
-  it("ZIP berisi PDF gabungan, ringkasan, dan folder PDF per invoice", async () => {
+  it("ZIP berisi PDF gabungan, ringkasan, Rekap xlsx, dan folder PDF per invoice", async () => {
     const { buffer, filename, invoiceCount, total } = await buildInvoiceJsZip({
       period: { year: 2026, month: 11 },
       startSeq: 10,
@@ -25,18 +26,24 @@ describe("buildInvoiceJsZip", () => {
     const zip = await JSZip.loadAsync(buffer);
     const files = Object.keys(zip.files).filter((name) => !zip.files[name].dir).sort();
     expect(files).toEqual([
-      "Invoice JS - Shile Ballad Nov 2026 per invoice/INV-JS-11-2026-010 Shopee 01 Nov.pdf",
-      "Invoice JS - Shile Ballad Nov 2026 per invoice/INV-JS-11-2026-011 MAPEI 03 Nov.pdf",
-      "Invoice JS - Shile Ballad Nov 2026 per invoice/INV-JS-11-2026-012 JS 05 Nov.pdf",
+      "Invoice JS - Shile Ballad Nov 2026 per invoice/010_Shopee_01_nov.pdf",
+      "Invoice JS - Shile Ballad Nov 2026 per invoice/011_MAPEI_03_nov.pdf",
+      "Invoice JS - Shile Ballad Nov 2026 per invoice/012_JS_05_nov.pdf",
       "Invoice JS - Shile Ballad Nov 2026.pdf",
+      "Rekap Invoice JS November 2026.xlsx",
       "Ringkasan Invoice JS - Shile Ballad Nov 2026.pdf",
     ]);
 
     const combined = await zip.file("Invoice JS - Shile Ballad Nov 2026.pdf")!.async("uint8array");
     expect((await PDFDocument.load(combined)).getPageCount()).toBe(3);
 
+    const rekap = XLSX.read(await zip.file("Rekap Invoice JS November 2026.xlsx")!.async("uint8array"));
+    const rekapRows = XLSX.utils.sheet_to_json<unknown[]>(rekap.Sheets[rekap.SheetNames[0]], { header: 1 });
+    expect(rekapRows).toHaveLength(5);
+    expect(rekapRows[3]).toContain("012_JS_05_nov.pdf");
+
     const single = await zip
-      .file("Invoice JS - Shile Ballad Nov 2026 per invoice/INV-JS-11-2026-012 JS 05 Nov.pdf")!
+      .file("Invoice JS - Shile Ballad Nov 2026 per invoice/012_JS_05_nov.pdf")!
       .async("uint8array");
     const [page] = await pdfPageTexts(single);
     expect(page).toContain("No. Invoice: INV/JS/11/2026/012");

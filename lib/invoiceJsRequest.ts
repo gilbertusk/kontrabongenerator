@@ -11,6 +11,8 @@ import { isValidIsoDate } from "./internalUse";
 export const MAX_INVOICES = 400;
 export const MAX_SEQ = 99_999;
 const MAX_NOMINAL = 999_999_999_999;
+/** baris terakhir lembar Excel */
+const MAX_EXCEL_ROW = 1_048_576;
 const TEXT_LIMITS = { toko: 150, barang: 400, pembayaran: 150 } as const;
 const TEXT_LABELS = { toko: "Nama Toko", barang: "Nama Barang", pembayaran: "Pembayaran" } as const;
 
@@ -46,7 +48,16 @@ function validateLine(raw: unknown, rowNo: number): InvoiceJsLine | string {
   if (typeof nominal !== "number" || !Number.isFinite(nominal) || nominal <= 0 || nominal > MAX_NOMINAL) {
     return `${label} (${texts.toko || texts.barang}): nominal harus angka lebih dari 0.`;
   }
-  return { dateIso, ...texts, nominal: Math.round(nominal * 100) / 100 };
+  const { excelRow } = raw;
+  if (excelRow !== undefined && !isIntIn(excelRow, 1, MAX_EXCEL_ROW)) {
+    return `${label}: nomor baris Excel tidak valid.`;
+  }
+  return {
+    dateIso,
+    ...texts,
+    nominal: Math.round(nominal * 100) / 100,
+    ...(excelRow !== undefined && { excelRow }),
+  };
 }
 
 export function validateInvoiceJsRequest(body: unknown): InvoiceJsValidation {

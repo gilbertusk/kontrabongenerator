@@ -1,13 +1,20 @@
 import { PDFDocument, PDFPage } from "pdf-lib";
-import { CUSTOMER, CUSTOMER_SIGN, ISSUER, JsInvoice, formatRupiah, formatTanggalPanjang } from "./invoiceJs";
-import { terbilangAngka } from "./terbilang";
+import {
+  CUSTOMER,
+  CUSTOMER_SIGN,
+  ISSUER,
+  JsInvoice,
+  formatRupiah,
+  invoiceDate,
+  invoiceDescription,
+  invoiceTerbilang,
+} from "./invoiceJs";
 import {
   BLACK,
   CONTENT_WIDTH,
   Fonts,
   GREY_FILL,
   GREY_LINE,
-  GREY_TEXT,
   LETTER,
   MARGIN,
   TextStyle,
@@ -36,7 +43,6 @@ const HEADER_ROW_HEIGHT = 22;
 /** garis dasar teks pertama di baris tabel, dari atas baris */
 const FIRST_BASELINE = 14.5;
 const DESC_LINE_HEIGHT = 11;
-const TOKO_LINE_HEIGHT = 10;
 const TOTAL_ROW_HEIGHT = 18;
 /** pusat kolom tanda tangan "Hormat kami" dan "Diterima / Disetujui" */
 const SIGN_CENTERS = [198, 460] as const;
@@ -60,7 +66,7 @@ function drawHeader(page: PDFPage, fonts: Fonts, invoice: JsInvoice): void {
   drawText(page, "INVOICE", { ...right, top: 44 }, { font: fonts.bold, size: 20 });
   const meta: TextStyle = { font: fonts.regular, size: 9.5 };
   drawText(page, `No. Invoice: ${invoice.number}`, { ...right, top: 64 }, meta);
-  drawText(page, `Tanggal: ${formatTanggalPanjang(invoice.dateIso)}`, { ...right, top: 80 }, meta);
+  drawText(page, `Tanggal: ${invoiceDate(invoice)}`, { ...right, top: 80 }, meta);
 
   drawHLine(page, MARGIN, RIGHT, 112, 2.5);
   drawText(page, "DITAGIHKAN KEPADA:", { x: MARGIN, top: 128 }, { font: fonts.bold, size: 8.5 });
@@ -76,12 +82,9 @@ function drawRowCells(page: PDFPage, top: number, height: number, fill?: typeof 
 /** Baris item; mengembalikan tepi bawahnya. */
 function drawItemRow(page: PDFPage, fonts: Fonts, invoice: JsInvoice, top: number): number {
   const descStyle: TextStyle = { font: fonts.regular, size: 9 };
-  const tokoStyle: TextStyle = { font: fonts.regular, size: 7.5, color: GREY_TEXT };
   const descWidth = COLUMN_WIDTHS[1] - CELL_PAD * 2;
-  const descLines = wrapText(invoice.barang, measurer(descStyle), descWidth);
-  const tokoLines = invoice.toko ? wrapText(invoice.toko, measurer(tokoStyle), descWidth) : [];
-  const lastBaseline =
-    FIRST_BASELINE + (descLines.length - 1) * DESC_LINE_HEIGHT + tokoLines.length * TOKO_LINE_HEIGHT;
+  const descLines = wrapText(invoiceDescription(invoice), measurer(descStyle), descWidth);
+  const lastBaseline = FIRST_BASELINE + (descLines.length - 1) * DESC_LINE_HEIGHT;
   const height = Math.max(HEADER_ROW_HEIGHT, lastBaseline + 7.5);
   drawRowCells(page, top, height);
 
@@ -95,10 +98,6 @@ function drawItemRow(page: PDFPage, fonts: Fonts, invoice: JsInvoice, top: numbe
   drawText(page, "1", cell(0, "center"), descStyle);
   descLines.forEach((text, i) =>
     drawText(page, text, { x: COLUMN_X[1] + CELL_PAD, top: baseline + i * DESC_LINE_HEIGHT }, descStyle)
-  );
-  const tokoTop = baseline + (descLines.length - 1) * DESC_LINE_HEIGHT;
-  tokoLines.forEach((text, i) =>
-    drawText(page, text, { x: COLUMN_X[1] + CELL_PAD, top: tokoTop + (i + 1) * TOKO_LINE_HEIGHT }, tokoStyle)
   );
   drawText(page, "1", cell(2, "center"), descStyle);
   drawText(page, formatRupiah(invoice.nominal), cell(3, "right"), descStyle);
@@ -161,7 +160,7 @@ function drawInvoicePage(page: PDFPage, fonts: Fonts, invoice: JsInvoice): void 
 
   const terbilangStyle: TextStyle = { font: fonts.bold, size: 8.5 };
   const terbilang = wrapText(
-    `Terbilang: ${terbilangAngka(invoice.nominal)}`,
+    `Terbilang: ${invoiceTerbilang(invoice)}`,
     measurer(terbilangStyle),
     CONTENT_WIDTH
   );

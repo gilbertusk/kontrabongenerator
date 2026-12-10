@@ -12,8 +12,10 @@ import {
   formatRupiah,
   groupByPayment,
   invoiceNumber,
+  orderForInvoicing,
   outputNames,
   sumNominal,
+  type InvoiceJsLine,
   type PaymentGroup,
 } from "@/lib/invoiceJs";
 import { MAX_INVOICES, MAX_SEQ } from "@/lib/invoiceJsRequest";
@@ -32,8 +34,9 @@ import SheetNotices from "./SheetNotices";
 const FIXED_VALUES = [
   { label: "Ditagihkan kepada", value: CUSTOMER },
   { label: "Qty / Harga Satuan", value: "1 / = Nominal" },
+  { label: "Gaji Tukang", value: "Nomor paling akhir" },
   { label: "Kertas", value: "Letter" },
-  { label: "Isi ZIP", value: "Gabungan, ringkasan, per invoice" },
+  { label: "Isi ZIP", value: "PDF, ringkasan, rekap xlsx" },
 ];
 
 /** "54" -> 54; kosong / bukan angka / di luar 1..MAX_SEQ -> null. */
@@ -64,12 +67,13 @@ function findBlocker(
   return "";
 }
 
-const toLine = ({ dateIso, toko, barang, nominal, pembayaran }: RekapRow) => ({
+const toLine = ({ dateIso, toko, barang, nominal, pembayaran, excelRow }: RekapRow): InvoiceJsLine => ({
   dateIso,
   toko,
   barang,
   nominal,
   pembayaran,
+  excelRow,
 });
 
 export default function InvoiceJsPage() {
@@ -84,7 +88,9 @@ export default function InvoiceJsPage() {
   const sheets = parsed?.sheets ?? [];
   const sheet = sheets.find((s) => s.name === sheetName);
   const rows = sheet?.rows ?? [];
-  const selectedRows = rows.filter((r) => selectedIds.has(r.id));
+  // urutan nomor invoice: belanja sesuai baris Excel, Gaji Tukang paling akhir
+  const orderedRows = orderForInvoicing(rows);
+  const selectedRows = orderedRows.filter((r) => selectedIds.has(r.id));
   const startSeq = parseStartSeq(startSeqText);
   const numbers = new Map(
     sheet && startSeq !== null
@@ -258,7 +264,7 @@ export default function InvoiceJsPage() {
 
             {rows.length > 0 ? (
               <InvoiceJsTable
-                rows={rows}
+                rows={orderedRows}
                 selectedIds={selectedIds}
                 numbers={numbers}
                 isAllSelected={isAllSelected}
@@ -281,7 +287,7 @@ export default function InvoiceJsPage() {
             { label: "Invoice", value: rangeText ? rangeText.replace(/INV\/JS\/\d+\/\d+\//g, "") : "-" },
             { label: "Total tagihan", value: formatRupiah(total), isTotal: true },
           ]}
-          hint="1 transaksi = 1 invoice. ZIP berisi PDF gabungan, ringkasan, dan PDF per invoice."
+          hint="1 transaksi = 1 invoice; Gaji Tukang dapat nomor paling akhir. ZIP berisi PDF gabungan, ringkasan, Rekap xlsx, dan PDF per invoice."
           errorMsg={file.errorMsg}
           successMsg={file.successMsg}
           buttonLabel="Generate & Download Invoice (ZIP)"

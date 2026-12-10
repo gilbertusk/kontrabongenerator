@@ -62,10 +62,11 @@ lib/
   helpTopics.ts           -> isi jawaban asisten + pencocokan ketikan bebas
   buildKontrabon.ts       -> isi template kontrabon dengan data invoice
   parseRekapPengeluaran.ts -> baca rekap pengeluaran Shile (sheet per bulan)
-  invoiceJs.ts            -> aturan invoice JS: nomor, tanggal, format Rp, nama file
+  invoiceJs.ts            -> aturan invoice JS: nomor, Gaji Tukang, tanggal, format Rp, nama file
   invoiceJsRequest.ts     -> validasi body POST /api/invoice-js
   invoiceJsPdf.ts         -> gambar halaman invoice JS (PDF, Letter)
   ringkasanJsPdf.ts       -> PDF ringkasan: total, rekap metode, daftar invoice
+  rekapInvoiceJsXlsx.ts   -> Rekap Invoice JS (.xlsx): satu baris per invoice + TOTAL
   buildInvoiceJs.ts       -> rangkai semua PDF invoice JS jadi satu ZIP
   pdfDraw.ts              -> pembantu gambar PDF (teks, garis, bungkus baris)
   terbilang.ts            -> konversi nominal ke terbilang (Rupiah, USD, invoice JS)
@@ -495,21 +496,31 @@ Isi ZIP (contoh untuk November 2026):
 | --- | --- |
 | `Invoice JS - Shile Ballad Nov 2026.pdf` | semua invoice, satu halaman per invoice |
 | `Ringkasan Invoice JS - Shile Ballad Nov 2026.pdf` | total tagihan, rekap per metode pembayaran, daftar invoice, tanda tangan |
-| `Invoice JS - Shile Ballad Nov 2026 per invoice/` | satu PDF per invoice, mis. `INV-JS-11-2026-001 Shopee 01 Nov.pdf` |
+| `Rekap Invoice JS November 2026.xlsx` | satu baris per invoice: No. Invoice, Tanggal, Nama Toko, Deskripsi, Nominal, Pembayaran, Baris Excel, File PDF, + TOTAL |
+| `Invoice JS - Shile Ballad Nov 2026 per invoice/` | satu PDF per invoice, mis. `001_Shopee_01_nov.pdf` |
 
-Aturan invoice (`lib/invoiceJs.ts`):
+Aturan invoice (`lib/invoiceJs.ts`), mengikuti dokumen "Ringkasan Project
+Invoice JS November 2026":
 
 - 1 transaksi = 1 invoice. Nomor `INV/JS/MM/YYYY/NNN`: MM/YYYY dari bulan
-  sheet, NNN berurutan mengikuti urutan baris yang dicentang, mulai dari
-  nomor urut awal. Baris yang tidak dicentang tidak dapat nomor, jadi nomor
-  tidak loncat.
+  sheet, NNN mulai dari nomor urut awal. **Belanja dinomori dulu** sesuai
+  urutan baris yang dicentang, **Gaji Tukang dapat nomor paling akhir**
+  (Nov 2026: belanja 001-085, Gaji Tukang 086-089), sama seperti pola
+  Oktober. Baris Gaji Tukang dikenali dari Nama Toko "Gaji Tukang" dan
+  ditandai **GAJI** di tabel. Baris yang tidak dicentang tidak dapat nomor,
+  jadi nomor tidak loncat.
 - Tanggal invoice = kolom Tanggal ("1 November 2026"). Deskripsi = Nama
-  Barang, dengan Nama Toko dicetak kecil di bawahnya.
+  Barang (nama toko tidak dicetak, sama seperti contoh).
+- Gaji Tukang: deskripsi "Gaji Tukang Periode ...", tanggal 2 digit
+  ("06 November 2026"), terbilang diakhiri "Rupiah".
 - Qty 1, Harga Satuan = Jumlah = Nominal, tanpa pembulatan (sel rumus
-  memakai hasil hitungnya).
+  memakai hasil hitungnya). Rincian per bon (qty x harga asli) belum bisa
+  diambil, karena hanya ada di foto bon.
 - Angka memakai koma untuk ribuan dan titik untuk desimal (`Rp 101,724.84`),
-  terbilang tanpa kata "Rupiah", desimal dibaca "Koma ..." per angka
+  terbilang belanja tanpa kata "Rupiah", desimal dibaca "Koma ..." per angka
   (`terbilangAngka` di `lib/terbilang.ts`).
+- Nama file per invoice `NNN_NamaToko_TanggalBulan.pdf`; bagian dalam kurung
+  dan tanda baca di nama toko dibuang (`Mitra 10 (PT ...)` -> `060_Mitra_10_18_nov.pdf`).
 - Kertas Letter, font Helvetica bawaan PDF.
 
 Cara membaca file rekap (`lib/parseRekapPengeluaran.ts`):
@@ -531,7 +542,7 @@ Cara membaca file rekap (`lib/parseRekapPengeluaran.ts`):
   tanpa tanggal atau tanpa nominal dilewati dan disebutkan nomor barisnya.
 
 File Excel dibaca di browser; yang dikirim ke server hanya transaksi yang
-dicentang (tanggal, toko, barang, nominal, pembayaran). Sekali generate
+dicentang (tanggal, toko, barang, nominal, pembayaran, nomor baris Excel). Sekali generate
 maksimal 400 invoice supaya ZIP tetap di bawah batas respons Vercel
 (400 invoice dengan teks terpanjang = sekitar 1,6 MB).
 
