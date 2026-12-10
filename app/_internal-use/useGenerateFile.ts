@@ -12,7 +12,13 @@ export function useGenerateFile() {
     setSuccessMsg("");
   }
 
-  async function generate(url: string, body: unknown, fallbackName: string) {
+  async function generate(
+    url: string,
+    body: unknown,
+    fallbackName: string,
+    /** kalimat setelah "<nama file> dibuat." */
+    note = "Periksa dulu sebelum di-upload ke ECOUNT."
+  ) {
     clearMessages();
     setIsGenerating(true);
     try {
@@ -24,7 +30,7 @@ export function useGenerateFile() {
       if (!res.ok) throw new Error(await readApiError(res));
 
       const filename = await saveResponseAsFile(res, fallbackName);
-      setSuccessMsg(`"${filename}" dibuat. Periksa dulu sebelum di-upload ke ECOUNT.`);
+      setSuccessMsg(`"${filename}" dibuat. ${note}`);
     } catch (e) {
       console.error(e);
       setErrorMsg(e instanceof Error ? e.message : "Terjadi kesalahan.");

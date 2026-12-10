@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { contentDisposition } from "../attachment";
 import {
   buildKontrabonFile,
   Currency,
@@ -23,11 +24,6 @@ interface GenerateBody {
   /** true = urutan manual dari user; `rows` dipakai apa adanya */
   keepOrder?: boolean;
   rows: KontrabonRowInput[];
-}
-
-/** Buang karakter yang tidak boleh ada di nama file, spasi tetap dipertahankan. */
-function sanitizeFilename(name: string): string {
-  return name.replace(/[\\/:*?"<>|\r\n]+/g, "_").slice(0, 150);
 }
 
 /**
@@ -108,9 +104,7 @@ export async function POST(req: NextRequest) {
       headers: {
         "Content-Type":
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": `attachment; filename="${sanitizeFilename(
-          filename
-        )}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
+        "Content-Disposition": contentDisposition(filename),
       },
     });
   } catch (err) {

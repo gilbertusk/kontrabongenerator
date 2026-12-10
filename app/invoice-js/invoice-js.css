@@ -1,0 +1,76 @@
+/* ---------- menu Invoice JS ---------- */
+
+/* Keterangan kecil di bawah isian (bukan peringatan). */
+.field-note {
+  margin: 5px 0 0;
+  font-size: 10px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* Daftar metode pembayaran: centang untuk ikut/tidak ditagihkan. */
+.pay-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+}
+
+.pay-list li {
+  border-bottom: 1px solid var(--rule);
+}
+
+.pay-list label {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  column-gap: 8px;
+  row-gap: 1px;
+  align-items: baseline;
+  padding: 6px 0;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.pay-list input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  align-self: center;
+  cursor: pointer;
+}
+
+.pay-list .count {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.pay-list .total {
+  grid-column: 2 / 4;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.pay-list label:hover .name {
+  color: var(--accent);
+}
+
+/* Pesan konfirmasi (mis. total cocok dengan baris Total di sheet). */
+.notice.ok {
+  border-left-color: var(--rule-strong);
+}
+
+.notice.ok b {
+  color: var(--ink);
+}
+
+table.invoices.invoice-js td.inv-no {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+table.invoices.invoice-js .excel-row {
+  width: 44px;
+  text-align: right;
+  color: var(--faint);
+}

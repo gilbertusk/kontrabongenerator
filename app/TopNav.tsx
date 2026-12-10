@@ -1,11 +1,12 @@
 import Link from "next/link";
 
-export type MenuId = "kontrabon" | "free-qty" | "reject";
+export type MenuId = "kontrabon" | "free-qty" | "reject" | "invoice-js";
 
 const MENUS: readonly { id: MenuId; href: string; label: string }[] = [
   { id: "kontrabon", href: "/", label: "Kontrabon" },
   { id: "free-qty", href: "/free-qty", label: "Internal Use Free Qty" },
   { id: "reject", href: "/reject", label: "Internal Use Reject" },
+  { id: "invoice-js", href: "/invoice-js", label: "Invoice JS" },
 ];
 
 type Props = {

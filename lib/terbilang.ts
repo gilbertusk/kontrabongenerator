@@ -128,3 +128,21 @@ export function terbilangUang(
   const fractionWords = `${properCase(integerToWords(fraction))} ${unit}`;
   return `${wholeWords} dan ${fractionWords}`;
 }
+
+const DIGIT_WORDS = ["nol", ...SATUAN.slice(1)];
+
+/**
+ * Terbilang gaya invoice JS: tanpa nama mata uang, tanpa tanda "-",
+ * desimal dibaca per angka setelah "Koma".
+ *
+ * 101724.84 -> "Seratus Satu Ribu Tujuh Ratus Dua Puluh Empat Koma Delapan Empat"
+ */
+export function terbilangAngka(amount: number): string {
+  const cents = Math.round(Math.max(0, amount || 0) * 100);
+  const whole = Math.floor(cents / 100);
+  const decimals = String(cents % 100).padStart(2, "0").replace(/0+$/, "");
+  const fraction = decimals
+    ? ` koma ${[...decimals].map((d) => DIGIT_WORDS[Number(d)]).join(" ")}`
+    : "";
+  return properCase(integerToWords(whole).replace(/-/g, " ") + fraction);
+}
