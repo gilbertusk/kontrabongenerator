@@ -22,10 +22,15 @@ app/
   free-qty/FreeQtyTable.tsx -> tabel item + free qty
   reject/page.tsx         -> menu Internal Use Reject
   reject/RejectTable.tsx  -> tabel reject (dipecah per kategori Reject 1-4)
-  _internal-use/          -> bagian tampilan yang sama di menu Free Qty & Reject
-                             (isian tanggal/PIC, nilai tetap, ringkasan, tombol)
+  invoice-js/page.tsx     -> menu Invoice JS (rekap pengeluaran Shile -> invoice PDF)
+  invoice-js/InvoiceJsTable.tsx -> tabel transaksi + nomor invoice
+  invoice-js/PaymentFilter.tsx  -> centang per metode pembayaran
+  invoice-js/SheetNotices.tsx   -> cek total sheet, tanggal dibalik, baris dilewati
+  invoice-js/invoice-js.css     -> styling khusus menu Invoice JS
+  _internal-use/          -> bagian tampilan yang sama di menu Free Qty, Reject
+                             & Invoice JS (ringkasan, tombol, centang baris)
   AppTopbar.tsx           -> baris atas semua halaman (logo, menu, perusahaan)
-  TopNav.tsx              -> menu: Kontrabon | Internal Use Free Qty | Internal Use Reject
+  TopNav.tsx              -> menu: Kontrabon | Internal Use Free Qty | Internal Use Reject | Invoice JS
   FileDrop.tsx            -> kotak upload/drag file .xlsx (dipakai kedua menu)
   DragHandle.tsx          -> pegangan ⠿ untuk menyeret baris invoice
   useRowDrag.ts           -> logika seret-lepas baris + tombol panah atas/bawah
@@ -38,6 +43,8 @@ app/
   globals.css             -> seluruh styling aplikasi
   api/generate/route.ts   -> endpoint yang generate file kontrabon .xlsx
   api/internal-use/route.ts -> endpoint yang generate file upload Internal Use
+  api/invoice-js/route.ts -> endpoint yang generate ZIP invoice JS (PDF)
+  api/attachment.ts       -> header unduhan (nama file) untuk semua endpoint
 public/
   logo-bal.png            -> logo perusahaan (dipakai di layar pembuka & kop)
 lib/
@@ -54,7 +61,14 @@ lib/
   templates.ts            -> daftar template kontrabon (BAL, JOLIE, JULIUS) + aturan urutannya
   helpTopics.ts           -> isi jawaban asisten + pencocokan ketikan bebas
   buildKontrabon.ts       -> isi template kontrabon dengan data invoice
-  terbilang.ts            -> konversi nominal ke terbilang (Rupiah & USD)
+  parseRekapPengeluaran.ts -> baca rekap pengeluaran Shile (sheet per bulan)
+  invoiceJs.ts            -> aturan invoice JS: nomor, tanggal, format Rp, nama file
+  invoiceJsRequest.ts     -> validasi body POST /api/invoice-js
+  invoiceJsPdf.ts         -> gambar halaman invoice JS (PDF, Letter)
+  ringkasanJsPdf.ts       -> PDF ringkasan: total, rekap metode, daftar invoice
+  buildInvoiceJs.ts       -> rangkai semua PDF invoice JS jadi satu ZIP
+  pdfDraw.ts              -> pembantu gambar PDF (teks, garis, bungkus baris)
+  terbilang.ts            -> konversi nominal ke terbilang (Rupiah, USD, invoice JS)
   *.test.ts               -> tes otomatis (vitest)
   template/
     kontrabon-template.xlsx        -> template BAL Rupiah
@@ -456,6 +470,75 @@ Diuji dengan file Goods Receipt Status 21-23/11/2026: 575 baris, 102 punya
 reject, menjadi 105 baris file (Reject 1 = 11.902, Reject 2 = 100,
 Reject 3 = 1.101). Totalnya 13.103, sama dengan baris Total di laporan
 ECOUNT.
+
+## Menu Invoice JS
+
+Menu keempat (`/invoice-js`) membuat **invoice PDF dari JS ke SHILE
+BALLAD** dari file rekap pengeluaran Shile (mis. `Rekap Pengeluaran Shile
+Agust - 31 Okt 2026 REVISI.xlsx`). Bentuk invoice-nya meniru contoh
+INV/JS/10/2026/054 (Aneka Baut).
+
+Alur pakai:
+
+1. Upload file rekap (`.xlsx`). Semua sheet bulanan terbaca; yang dipilih
+   otomatis adalah bulan paling akhir. Sheet tanpa satu bulan yang jelas
+   (mis. "Gabungan") dilewati.
+2. Cek tabel transaksi. Semua langsung dicentang. Hilangkan centang per baris,
+   atau per **metode pembayaran** di kolom kiri (mis. kalau transaksi
+   "Transfer Rek Shille" tidak ditagihkan).
+3. Isi **nomor urut awal** kalau penomoran bulan itu tidak mulai dari 001.
+4. Klik **Generate & Download Invoice (ZIP)**.
+
+Isi ZIP (contoh untuk November 2026):
+
+| File | Isi |
+| --- | --- |
+| `Invoice JS - Shile Ballad Nov 2026.pdf` | semua invoice, satu halaman per invoice |
+| `Ringkasan Invoice JS - Shile Ballad Nov 2026.pdf` | total tagihan, rekap per metode pembayaran, daftar invoice, tanda tangan |
+| `Invoice JS - Shile Ballad Nov 2026 per invoice/` | satu PDF per invoice, mis. `INV-JS-11-2026-001 Shopee 01 Nov.pdf` |
+
+Aturan invoice (`lib/invoiceJs.ts`):
+
+- 1 transaksi = 1 invoice. Nomor `INV/JS/MM/YYYY/NNN`: MM/YYYY dari bulan
+  sheet, NNN berurutan mengikuti urutan baris yang dicentang, mulai dari
+  nomor urut awal. Baris yang tidak dicentang tidak dapat nomor, jadi nomor
+  tidak loncat.
+- Tanggal invoice = kolom Tanggal ("1 November 2026"). Deskripsi = Nama
+  Barang, dengan Nama Toko dicetak kecil di bawahnya.
+- Qty 1, Harga Satuan = Jumlah = Nominal, tanpa pembulatan (sel rumus
+  memakai hasil hitungnya).
+- Angka memakai koma untuk ribuan dan titik untuk desimal (`Rp 101,724.84`),
+  terbilang tanpa kata "Rupiah", desimal dibaca "Koma ..." per angka
+  (`terbilangAngka` di `lib/terbilang.ts`).
+- Kertas Letter, font Helvetica bawaan PDF.
+
+Cara membaca file rekap (`lib/parseRekapPengeluaran.ts`):
+
+- Bulan & tahun diambil dari nama sheet ("Nov 2026", "Agust 2026"),
+  kalau gagal dari judul di baris pertama.
+- Kolom dicari dari nama header (Tanggal, Nama Toko/Nama, Nama Barang,
+  Nominal, Pembayaran), jadi sheet yang punya kolom tambahan seperti "No"
+  atau "Status" tetap terbaca.
+- **Tanggal yang tertukar**: di sheet Agust-Okt, sebagian sel tanggal
+  bertipe Date tersimpan dengan hari & bulan tertukar (02/10/2026 tersimpan
+  sebagai 10 Februari). Kalau harinya sama dengan bulan sheet, tanggal itu
+  dibalik dan diberi tanda **DIBALIK** di tabel. Tanggal teks (`01/11/2026`)
+  dibaca apa adanya sebagai hari/bulan/tahun.
+- Teks Mandarin dalam kurung (`Gaji Tukang (工人工资)`) dibuang, karena font
+  PDF bawaan tidak bisa mencetak huruf Mandarin.
+- Baris Total dipakai untuk mengecek: kalau jumlah transaksi yang terbaca
+  tidak sama dengan baris Total, muncul peringatan di atas tabel. Baris
+  tanpa tanggal atau tanpa nominal dilewati dan disebutkan nomor barisnya.
+
+File Excel dibaca di browser; yang dikirim ke server hanya transaksi yang
+dicentang (tanggal, toko, barang, nominal, pembayaran). Sekali generate
+maksimal 400 invoice supaya ZIP tetap di bawah batas respons Vercel
+(400 invoice dengan teks terpanjang = sekitar 1,6 MB).
+
+Diuji dengan sheet Nov 2026: 89 transaksi, total Rp 362.073.989,84, sama
+dengan baris Total di sheet. Tanpa metode "Transfer Rek Shille" tersisa 53
+invoice senilai Rp 22.773.247,84. Sheet Agust, Sept, dan Okt juga cocok
+dengan baris Total-nya masing-masing (2, 39, dan 10 tanggal dibalik).
 
 ## Catatan tentang terbilang
 
