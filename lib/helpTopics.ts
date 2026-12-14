@@ -189,7 +189,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     answer: [
       'Buka menu "Invoice JS" di baris atas, lalu upload file rekap pengeluaran Shile (.xlsx). Bulan paling akhir langsung dipilih; bulan lain bisa dipilih di "Sheet bulan".',
       "Setiap transaksi jadi satu invoice bernomor INV/JS/MM/YYYY/NNN. Belanja dinomori dulu sesuai urutan baris, Gaji Tukang dapat nomor paling akhir (ditandai GAJI). Hilangkan centang per baris atau per metode pembayaran kalau ada yang tidak ditagihkan; nomornya diurutkan ulang otomatis.",
-      'Supaya isi invoice sama dengan bon, tambahkan kolom "Rincian" di Excel dan tulis barangnya satu per baris sel, misalnya "Flinkote (galon) (2 x 200.000)". Diskon, ongkir, dan biaya layanan tidak perlu ditulis; Total Tagihan tetap mengikuti Nominal yang dibayar.',
+      'Supaya isi invoice sama dengan bon, tambahkan kolom "Rincian" di Excel dan tulis barangnya satu per baris sel, misalnya "Flinkote (galon) (2 x 200.000)". Diskon, ongkir, dan biaya layanan tidak perlu ditulis; Total Tagihan tetap mengikuti Nominal yang dibayar. Kalau file tidak punya kolom Rincian (atau ada sel yang kosong), halaman memberi peringatan di atas tabel karena invoice-nya akan 1 baris.',
       "Hasilnya satu ZIP: PDF gabungan semua invoice, PDF ringkasan (total, rekap per metode pembayaran, daftar invoice), Rekap Invoice JS (.xlsx), dan folder berisi PDF per invoice dengan nama seperti 001_Shopee_01_nov.pdf.",
     ],
     keywords: ["invoice js", "shile", "ballad", "rekap pengeluaran", "pdf", "zip", "tagihan js", "gaji tukang", "rincian", "bon"],

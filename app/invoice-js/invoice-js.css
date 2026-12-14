@@ -55,6 +55,13 @@
   color: var(--accent);
 }
 
+/* Peringatan yang mengubah isi invoice (mis. kolom Rincian tidak ada). */
+.notice.alert {
+  border-left-width: 3px;
+  font-size: 12px;
+  color: var(--ink);
+}
+
 /* Pesan konfirmasi (mis. total cocok dengan baris Total di sheet). */
 .notice.ok {
   border-left-color: var(--rule-strong);

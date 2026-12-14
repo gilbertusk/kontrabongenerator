@@ -43,6 +43,7 @@ describe("parseRekapWorkbook", () => {
     expect(nov.rows[0].barang).toBe("Nero Saklar2 Gang & 1 Gang");
     expect(nov.rows.every((r) => !r.isDateSwapped && !r.isOutsideMonth)).toBe(true);
     expect(nov.warnings).toEqual([]);
+    expect(nov.hasRincianColumn).toBe(false);
   });
 
   it("tanggal bertipe Date yang hari/bulannya tertukar diperbaiki sesuai bulan sheet", () => {
@@ -107,6 +108,7 @@ describe("parseRekapWorkbook", () => {
       ["04/11/2026", "Parkir", "Parkir", 39000, "Kas Noto", "", "", "Parkir 4-9 Nov"],
     ];
     const [sheet] = parseRekapWorkbook(workbook({ "Nov 2026": nov })).sheets;
+    expect(sheet.hasRincianColumn).toBe(true);
     expect(sheet.rows.map((r) => r.items)).toEqual([
       [
         { nama: "Nero Saklar 2 Gang", qty: 1, harga: 45100 },
