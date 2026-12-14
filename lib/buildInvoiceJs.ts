@@ -10,6 +10,7 @@ import {
   sumNominal,
 } from "./invoiceJs";
 import { buildInvoicesPdf } from "./invoiceJsPdf";
+import { buildRekapXlsx } from "./rekapInvoiceJsXlsx";
 import { buildRingkasanPdf } from "./ringkasanJsPdf";
 
 export interface InvoiceJsRequest {
@@ -28,8 +29,8 @@ export interface InvoiceJsZip {
 }
 
 /**
- * Satu ZIP berisi: PDF gabungan (1 halaman per invoice), PDF ringkasan,
- * dan folder berisi PDF per invoice.
+ * Satu ZIP berisi: PDF gabungan (tiap invoice mulai halaman baru), PDF ringkasan,
+ * Rekap xlsx, dan folder berisi PDF per invoice.
  */
 export async function buildInvoiceJsZip(request: InvoiceJsRequest): Promise<InvoiceJsZip> {
   const invoices = numberInvoices(request.lines, request.period, request.startSeq);
@@ -38,6 +39,7 @@ export async function buildInvoiceJsZip(request: InvoiceJsRequest): Promise<Invo
 
   zip.file(names.combined, await buildInvoicesPdf(invoices, names.combined.replace(/\.pdf$/, "")));
   zip.file(names.ringkasan, await buildRingkasanPdf(invoices, request.period));
+  zip.file(names.rekap, buildRekapXlsx(invoices, request.period));
   const folder = zip.folder(names.folder);
   if (!folder) throw new Error(`Gagal membuat folder ${names.folder} di ZIP.`);
   for (const invoice of invoices) {

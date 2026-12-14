@@ -5,6 +5,7 @@ import {
   InvoicePeriod,
   JsInvoice,
   formatRupiah,
+  invoiceDescription,
   outputNames,
   periodLabelLong,
   recapByPayment,
@@ -192,7 +193,14 @@ function drawInvoiceList(doc: PDFDocument, start: Cursor, fonts: Fonts, invoices
   cursor = drawHeader(drawHeading(cursor, fonts, "Daftar invoice"));
   for (const inv of invoices) {
     if (cursor.top + LIST_ROW_HEIGHT > CONTENT_BOTTOM) cursor = drawHeader(newPage(doc));
-    const values = [inv.number, shortDate(inv.dateIso), inv.toko, inv.barang, inv.pembayaran, formatRupiah(inv.nominal)];
+    const values = [
+      inv.number,
+      shortDate(inv.dateIso),
+      inv.toko,
+      invoiceDescription(inv),
+      inv.pembayaran,
+      formatRupiah(inv.nominal),
+    ];
     drawTableRow(cursor.page, LIST_COLUMNS, values, cursor.top, LIST_ROW_HEIGHT, body);
     cursor = { ...cursor, top: cursor.top + LIST_ROW_HEIGHT };
   }

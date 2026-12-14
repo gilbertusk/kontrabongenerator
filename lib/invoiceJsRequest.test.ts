@@ -30,6 +30,38 @@ describe("validateInvoiceJsRequest", () => {
     });
   });
 
+  it("nomor baris Excel (untuk Rekap xlsx) ikut disimpan kalau ada, ditolak kalau tidak valid", () => {
+    const result = validateInvoiceJsRequest(body({ rows: [{ ...row, excelRow: 18 }] }));
+    expect(result.ok && result.value.lines[0].excelRow).toBe(18);
+    const withoutRow = validateInvoiceJsRequest(body());
+    expect(withoutRow.ok && "excelRow" in withoutRow.value.lines[0]).toBe(false);
+    for (const excelRow of [0, 1.5, "18", 2_000_000]) {
+      expect(errorOf(body({ rows: [{ ...row, excelRow }] }))).toBe("Baris 1: nomor baris Excel tidak valid.");
+    }
+  });
+
+  it("rincian bon ikut disimpan kalau ada; nama dirapikan, angka dibulatkan", () => {
+    const items = [{ nama: "  Flinkote (galon) ", qty: 2, harga: 200000.004 }];
+    const result = validateInvoiceJsRequest(body({ rows: [{ ...row, items }] }));
+    expect(result.ok && result.value.lines[0].items).toEqual([{ nama: "Flinkote (galon)", qty: 2, harga: 200000 }]);
+    const empty = validateInvoiceJsRequest(body({ rows: [{ ...row, items: [] }] }));
+    expect(empty.ok && "items" in empty.value.lines[0]).toBe(false);
+  });
+
+  it("menolak rincian yang tidak valid", () => {
+    const bad = (items: unknown) => errorOf(body({ rows: [{ ...row, items }] }));
+    const message = "Baris 1: rincian barang tidak valid.";
+    expect(bad("Flinkote")).toBe(message);
+    expect(bad([{ nama: "", qty: 1, harga: 1 }])).toBe(message);
+    expect(bad([{ nama: "A", qty: 0, harga: 1 }])).toBe(message);
+    expect(bad([{ nama: "A", qty: 0.001, harga: 1 }])).toBe(message);
+    expect(bad([{ nama: "A", qty: 1_000_000, harga: 999_999_999_999 }])).toBe(message);
+    expect(bad([{ nama: "A", qty: 1, harga: -1 }])).toBe(message);
+    expect(bad([{ nama: "A", qty: 1, harga: "1000" }])).toBe(message);
+    expect(bad([{ nama: "x".repeat(301), qty: 1, harga: 1 }])).toBe(message);
+    expect(bad(Array.from({ length: 41 }, () => ({ nama: "A", qty: 1, harga: 1 })))).toBe(message);
+  });
+
   it("menolak body, bulan, tahun, dan nomor awal yang tidak valid", () => {
     expect(errorOf(null)).toBe("Body permintaan tidak valid.");
     expect(errorOf([])).toBe("Body permintaan tidak valid.");

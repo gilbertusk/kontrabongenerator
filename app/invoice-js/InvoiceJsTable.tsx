@@ -1,5 +1,6 @@
-import { formatRupiah } from "@/lib/invoiceJs";
+import { formatRupiah, isGajiTukang, rincianOf } from "@/lib/invoiceJs";
 import type { RekapRow } from "@/lib/parseRekapPengeluaran";
+import { formatAngka } from "@/lib/rincianBon";
 
 /** "2026-11-01" -> "01/11/2026" */
 function displayDate(dateIso: string): string {
@@ -23,7 +24,25 @@ type Props = {
   onToggleAll: () => void;
 };
 
-/** Transaksi di sheet bulan terpilih; yang dicentang jadi invoice. */
+/** Barang di bon (kolom Rincian) yang akan jadi baris-baris invoice. */
+function RincianList({ row }: { row: RekapRow }) {
+  const items = rincianOf(row);
+  if (!items.length) return null;
+  return (
+    <ul className="rincian">
+      {items.map((item, i) => {
+        const text = `${formatAngka(item.qty)} × ${item.nama}`;
+        return (
+          <li key={i} title={`${text} @ ${formatRupiah(item.harga)}`}>
+            {text}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Transaksi di sheet bulan terpilih (urut nomor invoice); yang dicentang jadi invoice. */
 export default function InvoiceJsTable({
   rows,
   selectedIds,
@@ -88,9 +107,15 @@ export default function InvoiceJsTable({
                 </td>
                 <td className="desc" title={row.toko}>
                   {row.toko}
+                  {isGajiTukang(row) && (
+                    <span className="badge" title="Gaji Tukang dapat nomor invoice paling akhir">
+                      GAJI
+                    </span>
+                  )}
                 </td>
-                <td className="desc wide" title={row.barang}>
-                  {row.barang}
+                <td className="desc wide">
+                  <span title={row.barang}>{row.barang}</span>
+                  <RincianList row={row} />
                 </td>
                 <td className="num mono active">{formatRupiah(row.nominal)}</td>
                 <td>{row.pembayaran}</td>
