@@ -6,12 +6,15 @@ import {
   invoiceDescription,
   invoiceFileName,
   periodLabel,
+  rincianOf,
   sumNominal,
 } from "./invoiceJs";
+import { formatRincian } from "./rincianBon";
 
 /**
  * Rekap Invoice JS (xlsx) untuk dicocokkan dengan Excel rekap pengeluaran:
  * satu baris per invoice + baris TOTAL, kolom seperti file rekap contoh.
+ * Deskripsi berisi rincian bon ("Nama (qty x harga); ...") kalau ada.
  */
 
 const HEADERS = [
@@ -37,7 +40,7 @@ export function buildRekapXlsx(invoices: readonly JsInvoice[], period: InvoicePe
       inv.number,
       invoiceDate(inv),
       inv.toko,
-      invoiceDescription(inv),
+      rincianOf(inv).length ? formatRincian(rincianOf(inv)) : invoiceDescription(inv),
       inv.nominal,
       inv.pembayaran,
       inv.excelRow ?? "",

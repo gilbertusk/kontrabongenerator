@@ -1,4 +1,6 @@
 import * as XLSX from "xlsx";
+import { monthOfWord } from "./bulan";
+import { RincianItem, parseRincian } from "./rincianBon";
 
 /**
  * Baca file "Rekap Pengeluaran Shile" (satu sheet per bulan) jadi daftar
@@ -7,7 +9,8 @@ import * as XLSX from "xlsx";
  * Susunan tiap sheet tidak seragam (ada yang punya kolom "No" atau "Status"),
  * jadi kolom dicari dari nama header-nya. Sel tanggal bertipe Date di Excel
  * kadang tersimpan dengan hari & bulan tertukar (02/10 terbaca 10 Februari);
- * yang begitu dibalik sesuai bulan sheet dan ditandai.
+ * yang begitu dibalik sesuai bulan sheet dan ditandai. Kolom "Rincian"
+ * (opsional) berisi barang-barang di bon, lihat rincianBon.ts.
  */
 
 export interface RekapRow {
@@ -26,6 +29,8 @@ export interface RekapRow {
   /** Rupiah, dibulatkan 2 desimal */
   nominal: number;
   pembayaran: string;
+  /** barang di bon dari kolom Rincian; kosong = invoice 1 baris */
+  items: RincianItem[];
 }
 
 export interface RekapSheet {
@@ -68,28 +73,6 @@ export function cleanText(value: unknown): string {
   return collapseSpaces(stripped).replace(EDGE_SEPARATOR_RE, "");
 }
 
-const MONTH_NAMES: readonly (readonly string[])[] = [
-  ["januari", "january"],
-  ["februari", "february"],
-  ["maret", "march"],
-  ["april"],
-  ["mei", "may"],
-  ["juni", "june"],
-  ["juli", "july"],
-  ["agustus", "august"],
-  ["september"],
-  ["oktober", "october"],
-  ["november"],
-  ["desember", "december"],
-];
-
-/** "agust" -> 8, "sept" -> 9; minimal 3 huruf. */
-function monthOfWord(word: string): number | null {
-  if (word.length < 3) return null;
-  const index = MONTH_NAMES.findIndex((names) => names.some((n) => n.startsWith(word)));
-  return index === -1 ? null : index + 1;
-}
-
 function monthYearIn(text: string): { month: number; year: number } | null {
   const lower = text.toLowerCase();
   const months = new Set<number>();
@@ -110,7 +93,7 @@ export function detectSheetMonth(
   return monthYearIn(sheetName) ?? monthYearIn(title);
 }
 
-type Field = "tanggal" | "toko" | "barang" | "nominal" | "pembayaran";
+type Field = "tanggal" | "toko" | "barang" | "nominal" | "pembayaran" | "rincian";
 type Columns = Partial<Record<Field, number>>;
 
 const HEADER_MATCHERS: Record<Field, (h: string) => boolean> = {
@@ -119,6 +102,7 @@ const HEADER_MATCHERS: Record<Field, (h: string) => boolean> = {
   barang: (h) => h.startsWith("nama barang") || h === "barang" || h.startsWith("deskripsi"),
   nominal: (h) => h.startsWith("nominal") || h === "jumlah",
   pembayaran: (h) => h.startsWith("pembayaran") || h.startsWith("metode"),
+  rincian: (h) => h.startsWith("rincian"),
 };
 
 /** Baris header = baris pertama (dari 15 teratas) yang punya Tanggal & Nominal. */
@@ -203,6 +187,13 @@ function firstText(rows: readonly unknown[][]): string {
   return "";
 }
 
+/** Sel Rincian -> barang (nama tanpa huruf Mandarin); string = pesan peringatan. */
+function readItems(cell: unknown, excelRow: number): RincianItem[] | string {
+  const result = parseRincian(String(cell ?? ""));
+  if (!result.ok) return `Rincian baris ${excelRow} tidak terbaca, invoice dibuat 1 baris: ${result.error}`;
+  return result.items.map((item) => ({ ...item, nama: cleanText(item.nama) || item.nama }));
+}
+
 function parseSheet(name: string, ws: XLSX.WorkSheet): RekapSheet | null {
   if (!ws["!ref"]) return null;
   const firstRow = XLSX.utils.decode_range(ws["!ref"]).s.r;
@@ -219,6 +210,7 @@ function parseSheet(name: string, ws: XLSX.WorkSheet): RekapSheet | null {
 
   const parsed: RekapRow[] = [];
   const skipped = { note: [] as number[], noDate: [] as number[], noAmount: [] as number[] };
+  const rincianWarnings: string[] = [];
   let sheetTotal: number | null = null;
 
   rows.slice(header.index + 1).forEach((row, i) => {
@@ -235,6 +227,8 @@ function parseSheet(name: string, ws: XLSX.WorkSheet): RekapSheet | null {
     else if (!date) skipped.noDate.push(excelRow);
     else if (amount === null) skipped.noAmount.push(excelRow);
     else {
+      const items = columns.rincian === undefined ? [] : readItems(row[columns.rincian], excelRow);
+      if (typeof items === "string") rincianWarnings.push(items);
       parsed.push({
         id: `${name}#${excelRow}`,
         excelRow,
@@ -243,6 +237,7 @@ function parseSheet(name: string, ws: XLSX.WorkSheet): RekapSheet | null {
         barang: text(row, "barang"),
         nominal: amount,
         pembayaran: text(row, "pembayaran"),
+        items: typeof items === "string" ? [] : items,
       });
     }
   });
@@ -251,6 +246,7 @@ function parseSheet(name: string, ws: XLSX.WorkSheet): RekapSheet | null {
     skipped.note.length ? skipWarning("catatan tanpa tanggal & nominal", skipped.note) : "",
     skipped.noDate.length ? skipWarning("bernominal tanpa tanggal yang terbaca", skipped.noDate) : "",
     skipped.noAmount.length ? skipWarning("bertanggal tanpa nominal", skipped.noAmount) : "",
+    ...rincianWarnings,
   ].filter(Boolean);
 
   return { name, ...period, rows: parsed, sheetTotal, warnings };

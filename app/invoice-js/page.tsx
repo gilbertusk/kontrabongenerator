@@ -33,7 +33,8 @@ import SheetNotices from "./SheetNotices";
 /** Nilai yang selalu sama di setiap invoice (tidak bisa diubah di web). */
 const FIXED_VALUES = [
   { label: "Ditagihkan kepada", value: CUSTOMER },
-  { label: "Qty / Harga Satuan", value: "1 / = Nominal" },
+  { label: "Isi tabel", value: "Kolom Rincian, atau 1 baris" },
+  { label: "Total Tagihan", value: "= Nominal (yang dibayar)" },
   { label: "Gaji Tukang", value: "Nomor paling akhir" },
   { label: "Kertas", value: "Letter" },
   { label: "Isi ZIP", value: "PDF, ringkasan, rekap xlsx" },
@@ -67,13 +68,14 @@ function findBlocker(
   return "";
 }
 
-const toLine = ({ dateIso, toko, barang, nominal, pembayaran, excelRow }: RekapRow): InvoiceJsLine => ({
+const toLine = ({ dateIso, toko, barang, nominal, pembayaran, excelRow, items }: RekapRow): InvoiceJsLine => ({
   dateIso,
   toko,
   barang,
   nominal,
   pembayaran,
   excelRow,
+  ...(items.length > 0 && { items }),
 });
 
 export default function InvoiceJsPage() {
@@ -287,7 +289,7 @@ export default function InvoiceJsPage() {
             { label: "Invoice", value: rangeText ? rangeText.replace(/INV\/JS\/\d+\/\d+\//g, "") : "-" },
             { label: "Total tagihan", value: formatRupiah(total), isTotal: true },
           ]}
-          hint="1 transaksi = 1 invoice; Gaji Tukang dapat nomor paling akhir. ZIP berisi PDF gabungan, ringkasan, Rekap xlsx, dan PDF per invoice."
+          hint="1 transaksi = 1 invoice; barang diambil dari kolom Rincian kalau ada. Gaji Tukang dapat nomor paling akhir. ZIP berisi PDF gabungan, ringkasan, Rekap xlsx, dan PDF per invoice."
           errorMsg={file.errorMsg}
           successMsg={file.successMsg}
           buttonLabel="Generate & Download Invoice (ZIP)"

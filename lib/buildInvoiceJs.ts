@@ -29,7 +29,7 @@ export interface InvoiceJsZip {
 }
 
 /**
- * Satu ZIP berisi: PDF gabungan (1 halaman per invoice), PDF ringkasan,
+ * Satu ZIP berisi: PDF gabungan (tiap invoice mulai halaman baru), PDF ringkasan,
  * Rekap xlsx, dan folder berisi PDF per invoice.
  */
 export async function buildInvoiceJsZip(request: InvoiceJsRequest): Promise<InvoiceJsZip> {

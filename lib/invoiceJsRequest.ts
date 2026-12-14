@@ -1,6 +1,7 @@
 import type { InvoiceJsRequest } from "./buildInvoiceJs";
 import type { InvoiceJsLine } from "./invoiceJs";
 import { isValidIsoDate } from "./internalUse";
+import { MAX_RINCIAN_ITEMS, isValidQtyHarga, type RincianItem } from "./rincianBon";
 
 /**
  * Validasi body POST /api/invoice-js. Browser mengirim transaksi yang
@@ -15,6 +16,8 @@ const MAX_NOMINAL = 999_999_999_999;
 const MAX_EXCEL_ROW = 1_048_576;
 const TEXT_LIMITS = { toko: 150, barang: 400, pembayaran: 150 } as const;
 const TEXT_LABELS = { toko: "Nama Toko", barang: "Nama Barang", pembayaran: "Pembayaran" } as const;
+const MAX_ITEM_NAME = 300;
+const MAX_QTY = 1_000_000;
 
 export type InvoiceJsValidation = { ok: true; value: InvoiceJsRequest } | { ok: false; error: string };
 
@@ -24,6 +27,26 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isIntIn(value: unknown, min: number, max: number): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
+}
+
+const isNumberIn = (value: unknown, min: number, max: number): value is number =>
+  typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;
+
+/** Rincian bon (opsional); null = tidak valid. */
+function validateItems(raw: unknown): RincianItem[] | null {
+  if (!Array.isArray(raw) || raw.length > MAX_RINCIAN_ITEMS) return null;
+  const items: RincianItem[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) return null;
+    const nama = typeof item.nama === "string" ? item.nama.trim() : "";
+    const { qty, harga } = item;
+    if (!nama || nama.length > MAX_ITEM_NAME) return null;
+    if (!isNumberIn(qty, 0, MAX_QTY) || !isNumberIn(harga, 0, MAX_NOMINAL)) return null;
+    const rounded = { nama, qty: Math.round(qty * 100) / 100, harga: Math.round(harga * 100) / 100 };
+    if (!isValidQtyHarga(rounded.qty, rounded.harga)) return null;
+    items.push(rounded);
+  }
+  return items;
 }
 
 /** Satu transaksi; string = pesan error. */
@@ -52,11 +75,14 @@ function validateLine(raw: unknown, rowNo: number): InvoiceJsLine | string {
   if (excelRow !== undefined && !isIntIn(excelRow, 1, MAX_EXCEL_ROW)) {
     return `${label}: nomor baris Excel tidak valid.`;
   }
+  const items = raw.items === undefined ? [] : validateItems(raw.items);
+  if (!items) return `${label}: rincian barang tidak valid.`;
   return {
     dateIso,
     ...texts,
     nominal: Math.round(nominal * 100) / 100,
     ...(excelRow !== undefined && { excelRow }),
+    ...(items.length > 0 && { items }),
   };
 }
 

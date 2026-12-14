@@ -1,10 +1,14 @@
+import { monthOfWord } from "./bulan";
+import type { RincianItem } from "./rincianBon";
 import { terbilangAngka } from "./terbilang";
 
 /**
  * Aturan invoice JS -> SHILE BALLAD (menu Invoice JS):
  * 1 baris transaksi di sheet bulanan = 1 invoice, nomor INV/JS/MM/YYYY/NNN.
  * Belanja dinomori dulu sesuai urutan baris, Gaji Tukang dapat nomor paling
- * akhir (pola invoice Oktober). Qty 1, Harga Satuan = Jumlah = Nominal.
+ * akhir (pola invoice Oktober). Tabel berisi barang di bon (kolom Rincian)
+ * dengan qty & harga asli; tanpa rincian 1 baris Qty 1 senilai Nominal.
+ * Total Tagihan selalu = Nominal (yang dibayar, sudah termasuk diskon/biaya).
  */
 
 export const ISSUER = "JS";
@@ -23,9 +27,11 @@ export interface InvoiceJsLine {
   pembayaran: string;
   /** nomor baris di Excel, untuk Rekap xlsx */
   excelRow?: number;
+  /** barang di bon (kolom Rincian); kosong/tidak ada = 1 baris */
+  items?: RincianItem[];
 }
 
-type LineText = Pick<InvoiceJsLine, "toko" | "barang">;
+type LineText = Pick<InvoiceJsLine, "toko" | "barang" | "items"> & { dateIso?: string };
 
 const GAJI_TUKANG_PREFIX = /^gaji\s+tukang\b/i;
 
@@ -61,6 +67,7 @@ const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "S
 const FILE_TOKO_MAX = 40;
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
+const roundMoney = (n: number) => Math.round(n * 100) / 100;
 
 export function invoiceNumber(period: InvoicePeriod, seq: number): string {
   return `INV/JS/${pad2(period.month)}/${period.year}/${String(seq).padStart(3, "0")}`;
@@ -97,13 +104,67 @@ export function invoiceDate(line: InvoiceJsLine): string {
   return `${pad2(day)} ${MONTHS[month - 1]} ${year}`;
 }
 
-/** Deskripsi baris tabel: Nama Barang, atau "Gaji Tukang Periode ..." untuk upah tukang. */
-export function invoiceDescription(line: LineText): string {
+/** Barang di bon yang dicetak; Gaji Tukang selalu 1 baris. */
+export function rincianOf(line: LineText): RincianItem[] {
+  return isGajiTukang(line) ? [] : (line.items ?? []);
+}
+
+/** Singkatan bulan di periode Gaji Tukang, seperti nama sheet ("Agust", "Sept"). */
+const MONTHS_GAJI = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agust", "Sept", "Okt", "Nov", "Des"];
+const PERIOD_RE =
+  /^(?:gaji\s+tukang\s*)?(?:periode\s*)?(\d{1,2})\s*([a-z]+)\.?\s*(\d{4})?\s*(?:-|–|s\/d|sd|sampai)\s*(\d{1,2})\s*([a-z]+)\.?\s*(\d{4})?$/i;
+
+/**
+ * "Periode 25 Sep - 02 Okt 2026" -> "25 Sept 2026 - 02 Okt 2026" seperti contoh
+ * invoice Gaji Tukang. Tahun yang tidak ditulis diambil dari tanggal invoice;
+ * null kalau teksnya bukan sekadar periode.
+ */
+function gajiPeriod(barang: string, dateIso: string | undefined): string | null {
+  const m = PERIOD_RE.exec(barang);
+  const startMonth = m && monthOfWord(m[2]);
+  const endMonth = m && monthOfWord(m[5]);
+  if (!m || !startMonth || !endMonth) return null;
+  const [invoiceYear, invoiceMonth] = (dateIso ?? "").split("-").map(Number);
+  // periode Desember yang ditagihkan Januari = tahun sebelumnya
+  const endYear = m[6] ? Number(m[6]) : endMonth > invoiceMonth ? invoiceYear - 1 : invoiceYear;
+  if (!endYear) return null;
+  const startYear = m[3] ? Number(m[3]) : startMonth > endMonth ? endYear - 1 : endYear;
+  const format = (day: string, month: number, year: number) => `${pad2(Number(day))} ${MONTHS_GAJI[month - 1]} ${year}`;
+  return `${format(m[1], startMonth, startYear)} - ${format(m[4], endMonth, endYear)}`;
+}
+
+/** Deskripsi baris tunggal: Nama Barang, atau "Gaji Tukang Periode ..." untuk upah tukang. */
+function singleDescription(line: LineText): string {
   const barang = line.barang.trim();
-  if (isGajiTukang(line)) {
-    return GAJI_TUKANG_PREFIX.test(barang) ? barang : `${GAJI_TUKANG} ${barang}`.trim();
+  if (!isGajiTukang(line)) return barang || line.toko.trim();
+  const period = gajiPeriod(barang, line.dateIso);
+  if (period) return `${GAJI_TUKANG} Periode ${period}`;
+  return GAJI_TUKANG_PREFIX.test(barang) ? barang : `${GAJI_TUKANG} ${barang}`.trim();
+}
+
+/** Deskripsi ringkas (ringkasan & rekap): nama-nama barang di bon, atau Nama Barang. */
+export function invoiceDescription(line: LineText): string {
+  const items = rincianOf(line);
+  return items.length ? items.map((i) => i.nama).join("; ") : singleDescription(line);
+}
+
+export interface InvoiceRow {
+  deskripsi: string;
+  qty: number;
+  harga: number;
+  jumlah: number;
+}
+
+/**
+ * Baris tabel invoice: barang di bon dengan qty & harga asli (diskon, ongkir,
+ * dan biaya lain tidak jadi baris), atau 1 baris Qty 1 senilai Nominal.
+ */
+export function invoiceRows(line: InvoiceJsLine): InvoiceRow[] {
+  const items = rincianOf(line);
+  if (!items.length) {
+    return [{ deskripsi: singleDescription(line), qty: 1, harga: line.nominal, jumlah: line.nominal }];
   }
-  return barang || line.toko.trim();
+  return items.map((i) => ({ deskripsi: i.nama, qty: i.qty, harga: i.harga, jumlah: roundMoney(i.qty * i.harga) }));
 }
 
 /** Terbilang tanpa "Rupiah"; invoice Gaji Tukang diakhiri "Rupiah" seperti contohnya. */
@@ -171,8 +232,6 @@ export function outputNames(period: InvoicePeriod): OutputNames {
     folder: `${base} per invoice`,
   };
 }
-
-const roundMoney = (n: number) => Math.round(n * 100) / 100;
 
 export function sumNominal(lines: readonly Pick<InvoiceJsLine, "nominal">[]): number {
   return roundMoney(lines.reduce((sum, l) => sum + l.nominal, 0));

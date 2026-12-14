@@ -97,6 +97,30 @@ describe("parseRekapWorkbook", () => {
     ]);
   });
 
+  it("kolom Rincian (opsional) dibaca jadi daftar barang; yang tidak terbaca diberi peringatan", () => {
+    const nov = [
+      ["NOVEMBER 2026"],
+      [...HEADER, "Rincian (sesuai bon)"],
+      ["01/11/2026", "Shopee", "Saklar", 80080, "Kas Noto", "", "", "Nero Saklar 2 Gang (1 x 45.100)\nNero Saklar 1 Gang (1 x 31.980)"],
+      ["03/11/2026", "MAPEI", "Flinkote", 400000, "Transfer Rek Shille", "", "", "Flinkote (galon) (2 x 200,000)"],
+      ["03/11/2026", "Toko Madura", "Gas", 21000, "Kas Noto"],
+      ["04/11/2026", "Parkir", "Parkir", 39000, "Kas Noto", "", "", "Parkir 4-9 Nov"],
+    ];
+    const [sheet] = parseRekapWorkbook(workbook({ "Nov 2026": nov })).sheets;
+    expect(sheet.rows.map((r) => r.items)).toEqual([
+      [
+        { nama: "Nero Saklar 2 Gang", qty: 1, harga: 45100 },
+        { nama: "Nero Saklar 1 Gang", qty: 1, harga: 31980 },
+      ],
+      [{ nama: "Flinkote (galon)", qty: 2, harga: 200000 }],
+      [],
+      [],
+    ]);
+    expect(sheet.warnings).toEqual([
+      'Rincian baris 6 tidak terbaca, invoice dibuat 1 baris: "Parkir 4-9 Nov" tidak sesuai format "Nama barang (qty x harga)".',
+    ]);
+  });
+
   it("tanggal di luar bulan sheet ditandai, tidak dibuang", () => {
     const rows = [["NOVEMBER 2026"], HEADER, ["15/12/2026", "Toko", "Barang", 1000, "Kas"]];
     const [sheet] = parseRekapWorkbook(workbook({ "Nov 2026": rows })).sheets;
