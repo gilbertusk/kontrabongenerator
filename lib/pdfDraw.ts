@@ -84,8 +84,16 @@ export interface TextStyle {
   color?: RGB;
 }
 
+/**
+ * Lebar teks seperti yang tercetak. widthOfTextAtSize pdf-lib ikut menghitung
+ * kerning, padahal teks digambar tanpa kerning; jadi lebar dijumlah per huruf.
+ */
+export function printedWidth(font: PDFFont, text: string, size: number): number {
+  return [...text].reduce((sum, ch) => sum + font.widthOfTextAtSize(ch, size), 0);
+}
+
 export function measurer(style: TextStyle): (s: string) => number {
-  return (s) => style.font.widthOfTextAtSize(printable(style.font, s), style.size);
+  return (s) => printedWidth(style.font, printable(style.font, s), style.size);
 }
 
 export type Align = "left" | "center" | "right";
@@ -101,7 +109,7 @@ export interface TextBox {
 
 export function drawText(page: PDFPage, text: string, box: TextBox, style: TextStyle): void {
   const safe = printable(style.font, text);
-  const textWidth = style.font.widthOfTextAtSize(safe, style.size);
+  const textWidth = printedWidth(style.font, safe, style.size);
   const width = box.width ?? 0;
   const x =
     box.align === "right" ? box.x + width - textWidth : box.align === "center" ? box.x + (width - textWidth) / 2 : box.x;
@@ -140,6 +148,11 @@ export function drawRect(
 export function drawHLine(page: PDFPage, x1: number, x2: number, top: number, thickness: number, color = BLACK): void {
   const y = page.getHeight() - top;
   page.drawLine({ start: { x: x1, y }, end: { x: x2, y }, thickness, color });
+}
+
+export function drawVLine(page: PDFPage, x: number, top: number, bottom: number, thickness: number, color = BLACK): void {
+  const height = page.getHeight();
+  page.drawLine({ start: { x, y: height - top }, end: { x, y: height - bottom }, thickness, color });
 }
 
 /** Tepi kiri tiap kolom tabel dari daftar lebar kolom. */

@@ -478,8 +478,9 @@ ECOUNT.
 
 Menu keempat (`/invoice-js`) membuat **invoice PDF dari JS ke SHILE
 BALLAD** dari file rekap pengeluaran Shile (mis. `Rekap Pengeluaran Shile
-Agust - 31 Okt 2026 REVISI.xlsx`). Bentuk invoice-nya meniru contoh
-INV/JS/10/2026/054 (Aneka Baut).
+Agust - 31 Okt 2026 REVISI.xlsx`). Bentuk invoice-nya sama dengan PDF
+contoh `Invoice_JS_November_2026_semua.pdf` (ukuran font, posisi teks, garis,
+dan kotak diukur dari PDF itu).
 
 Alur pakai:
 
@@ -523,20 +524,23 @@ Invoice JS November 2026":
   barang. Contoh Shopee 001: barang Rp 45,100 + Rp 31,980, Total Tagihan
   Rp 80,080 (termasuk biaya layanan Rp 3,000).
 - Baris tanpa Rincian tetap 1 baris: Qty 1, Harga Satuan = Jumlah = Nominal.
-- Rincian yang tidak muat satu halaman berlanjut ke halaman berikutnya
-  ("No. Invoice: ... (lanjutan)"); Total, terbilang, dan tanda tangan ada
-  di halaman terakhir.
+- Kalau rincian tidak muat 1 halaman dengan baris biasa, barisnya dirapatkan
+  (seperti INV 064 contoh, 12 barang). Kalau tetap tidak muat, rincian
+  berlanjut ke halaman berikutnya ("No. Invoice: ... (lanjutan)"); barang
+  terakhir, Total, terbilang, dan tanda tangan selalu di halaman terakhir.
 - Gaji Tukang: selalu 1 baris (Rincian diabaikan), deskripsi dirapikan jadi
   "Gaji Tukang Periode 25 Sept 2026 - 02 Okt 2026" (bulan disingkat seperti
   nama sheet, tahun yang tidak ditulis diambil dari tanggal invoice), tanggal
   2 digit ("02 Oktober 2026"), terbilang diakhiri "Rupiah". Teks periode yang
   tidak bisa dibaca dibiarkan apa adanya.
-- Angka memakai koma untuk ribuan dan titik untuk desimal (`Rp 101,724.84`),
+- Angka memakai koma untuk ribuan dan titik untuk desimal, dengan dua spasi
+  setelah "Rp" seperti contoh (`Rp  101,724.84`),
   terbilang belanja tanpa kata "Rupiah", desimal dibaca "Koma ..." per angka
   (`terbilangAngka` di `lib/terbilang.ts`).
 - Nama file per invoice `NNN_NamaToko_TanggalBulan.pdf`; bagian dalam kurung
   dan tanda baca di nama toko dibuang (`Mitra 10 (PT ...)` -> `060_Mitra_10_18_nov.pdf`).
-- Kertas Letter, font Helvetica bawaan PDF.
+- Kertas Letter, font Helvetica bawaan PDF. Tanda tangan di contoh memakai
+  Carlito; di sini Helvetica dengan ukuran dan posisi yang sama.
 
 Cara membaca file rekap (`lib/parseRekapPengeluaran.ts`):
 
@@ -569,7 +573,10 @@ maksimal 400 invoice supaya ZIP tetap di bawah batas respons Vercel
 (400 invoice dengan teks terpanjang = sekitar 1,6 MB).
 
 Diuji dengan sheet Nov 2026: 89 transaksi, total Rp 362.073.989,84, sama
-dengan baris Total di sheet. Tanpa metode "Transfer Rek Shille" tersisa 53
+dengan baris Total di sheet. Setelah nominal 029, 030, 035, dan 074
+dikoreksi sesuai bon (total Rp 361.703.499,84), ke-89 halaman PDF sama
+dengan `Invoice_JS_November_2026_semua.pdf`: teks, posisi (selisih di bawah
+0,15 pt), garis, dan kotak. Tanpa metode "Transfer Rek Shille" tersisa 53
 invoice senilai Rp 22.773.247,84. Sheet Agust, Sept, dan Okt juga cocok
 dengan baris Total-nya masing-masing (2, 39, dan 10 tanggal dibalik).
 
