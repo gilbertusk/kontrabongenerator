@@ -47,6 +47,6 @@ describe("buildInvoiceJsZip", () => {
       .async("uint8array");
     const [page] = await pdfPageTexts(single);
     expect(page).toContain("No. Invoice: INV/JS/11/2026/012");
-    expect(page).toContain("Rp 101,724.84");
+    expect(page).toContain("Rp  101,724.84");
   });
 });

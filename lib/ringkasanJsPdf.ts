@@ -29,6 +29,7 @@ import {
   embedFonts,
   fitText,
   measurer,
+  printedWidth,
   wrapText,
 } from "./pdfDraw";
 
@@ -94,7 +95,7 @@ function drawTitle(cursor: Cursor, fonts: Fonts, period: InvoicePeriod): Cursor 
     { font: fonts.regular, size: 10 }
   );
   const logo: TextStyle = { font: fonts.bold, size: 32 };
-  const logoWidth = fonts.bold.widthOfTextAtSize(ISSUER, logo.size);
+  const logoWidth = printedWidth(fonts.bold, ISSUER, logo.size);
   const logoX = MARGIN + CONTENT_WIDTH - logoWidth;
   drawText(page, ISSUER, { x: logoX, top: 74 }, logo);
   drawHLine(page, logoX, logoX + logoWidth, 79, 2.5);
