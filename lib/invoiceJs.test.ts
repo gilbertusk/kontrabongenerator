@@ -14,6 +14,7 @@ import {
   orderForInvoicing,
   outputNames,
   recapByPayment,
+  rowsWithoutRincian,
   sumNominal,
   type InvoiceJsLine,
 } from "./invoiceJs";
@@ -116,6 +117,26 @@ describe("outputNames", () => {
       folder: "Invoice JS - Shile Ballad Nov 2026 per invoice",
     });
     expect(outputNames({ year: 2026, month: 8 }).combined).toBe("Invoice JS - Shile Ballad Agu 2026.pdf");
+  });
+});
+
+describe("rowsWithoutRincian", () => {
+  const item = { nama: "Nero Saklar 2 Gang", qty: 1, harga: 45100 };
+  const gaji = { toko: "Gaji Tukang", barang: "Periode 30 Okt 2026 - 06 Nov 2026" };
+
+  it("baris Excel belanja yang invoicenya 1 baris karena Rincian kosong; Gaji Tukang tidak dihitung", () => {
+    const rows = [
+      { ...line(), excelRow: 4, items: [item] },
+      { ...line({ toko: "Toko Madura" }), excelRow: 5, items: [] },
+      { ...line(gaji), excelRow: 6, items: [] },
+      { ...line({ toko: "Parkir" }), excelRow: 7 },
+    ];
+    expect(rowsWithoutRincian(rows)).toEqual([5, 7]);
+  });
+
+  it("semua belanja punya Rincian atau hanya ada Gaji Tukang = kosong", () => {
+    expect(rowsWithoutRincian([{ ...line(), excelRow: 4, items: [item] }])).toEqual([]);
+    expect(rowsWithoutRincian([{ ...line(gaji), excelRow: 6, items: [] }])).toEqual([]);
   });
 });
 

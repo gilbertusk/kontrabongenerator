@@ -556,6 +556,10 @@ Cara membaca file rekap (`lib/parseRekapPengeluaran.ts`):
   atau koma ribuan (`45.100`, `45,100`, `8,477.07`). Tulis hanya barangnya;
   diskon dan biaya tidak perlu. Sel yang tidak sesuai format disebutkan di
   peringatan dan invoice-nya dibuat 1 baris. Lihat `lib/rincianBon.ts`.
+- **Peringatan Rincian** di atas tabel: kalau sheet tidak punya kolom
+  Rincian, atau ada belanja yang Rincian-nya kosong/tidak terbaca, halaman
+  menyebutkannya (beserta nomor baris Excel) karena invoice-nya akan 1 baris.
+  Gaji Tukang tidak dihitung karena memang selalu 1 baris.
 - **Tanggal yang tertukar**: di sheet Agust-Okt, sebagian sel tanggal
   bertipe Date tersimpan dengan hari & bulan tertukar (02/10/2026 tersimpan
   sebagai 10 Februari). Kalau harinya sama dengan bulan sheet, tanggal itu

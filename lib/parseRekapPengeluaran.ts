@@ -40,6 +40,8 @@ export interface RekapSheet {
   rows: RekapRow[];
   /** angka di baris "Total" sheet, kalau ada */
   sheetTotal: number | null;
+  /** sheet punya kolom "Rincian"; tanpa itu semua invoice 1 baris */
+  hasRincianColumn: boolean;
   warnings: string[];
 }
 
@@ -249,7 +251,7 @@ function parseSheet(name: string, ws: XLSX.WorkSheet): RekapSheet | null {
     ...rincianWarnings,
   ].filter(Boolean);
 
-  return { name, ...period, rows: parsed, sheetTotal, warnings };
+  return { name, ...period, rows: parsed, sheetTotal, hasRincianColumn: columns.rincian !== undefined, warnings };
 }
 
 /** Semua sheet rekap bulanan di workbook, urut seperti di file. */

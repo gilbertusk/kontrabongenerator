@@ -109,6 +109,11 @@ export function rincianOf(line: LineText): RincianItem[] {
   return isGajiTukang(line) ? [] : (line.items ?? []);
 }
 
+/** Baris Excel belanja yang invoicenya 1 baris karena Rincian kosong/tidak terbaca. */
+export function rowsWithoutRincian(rows: readonly (LineText & { excelRow: number })[]): number[] {
+  return rows.filter((r) => !isGajiTukang(r) && rincianOf(r).length === 0).map((r) => r.excelRow);
+}
+
 /** Singkatan bulan di periode Gaji Tukang, seperti nama sheet ("Agust", "Sept"). */
 const MONTHS_GAJI = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agust", "Sept", "Okt", "Nov", "Des"];
 const PERIOD_RE =
