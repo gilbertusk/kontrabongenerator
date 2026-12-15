@@ -195,11 +195,23 @@ export const HELP_TOPICS: HelpTopic[] = [
     keywords: ["invoice js", "shile", "ballad", "rekap pengeluaran", "pdf", "zip", "tagihan js", "gaji tukang", "rincian", "bon"],
   },
   {
+    id: "rekap-lembur",
+    question: "Bagaimana membuat rekap lembur (Normal & 4 Jam)?",
+    answer: [
+      'Buka menu "Rekap Lembur" di baris atas, lalu upload spreadsheet absensi (.xlsx) yang punya sheet "Database" (data mesin absen: No. ID, Nama, Tanggal/Periode, Lembur). Kalau ada sheet "Index Data" dan "MASTER LEMBUR", Nama, Dept., dan urutan karyawan diambil dari sana.',
+      "Hari Minggu otomatis jadi hari libur; tanggal merah lain diklik di kalender kolom kiri. Hari kerja dibagi: 1-3 jam ke Normal, 4 jam ke 4 Jam, 5-7 jam = Normal (jam - 4) + 4 Jam 4, 8 jam ke atas penuh ke 4 Jam. Hari libur masuk penuh ke Normal.",
+      "Kalau jam dari mesin perlu dikoreksi, klik angkanya di tabel lalu ketik jam yang benar (mis. 7, 2,5, atau 2:30; kosong = tidak lembur). Sel yang dikoreksi berwarna kuning dan tercatat di daftar Koreksi Jam, bisa dibatalkan satu per satu.",
+      "Klik Generate untuk mengunduh satu file Excel berisi MASTER LEMBUR, REKAP LEMBUR NORMAL, dan REKAP LEMBUR 4 JAM. File absensi dibaca di browser saja, tidak dikirim ke server.",
+    ],
+    keywords: ["lembur", "overtime", "ot", "rekap lembur", "4 jam", "normal", "absensi", "absen", "master lembur", "hari libur", "karyawan"],
+  },
+  {
     id: "keamanan",
     question: "File ECOUNT saya ikut terkirim ke internet?",
     answer: [
       "Tidak. File ECOUNT dibaca langsung di dalam browser Bapak/Ibu, tidak pernah diunggah ke server.",
       "Yang dikirim ke server hanya baris invoice yang dicentang, untuk diisikan ke template. Daftar penjualan selebihnya tidak ikut ke mana-mana.",
+      "Di menu Rekap Lembur, data absensi karyawan sama sekali tidak dikirim ke server; file Excel hasilnya juga dibuat di browser.",
     ],
     keywords: ["aman", "privasi", "data", "server", "upload", "internet"],
   },
