@@ -7,6 +7,7 @@ import {
   findPic,
   findRejectCategory,
   freeQtyLines,
+  rejectCategoryTotals,
   rejectLines,
   slipSeqNo,
   toInternalUseRows,
@@ -61,6 +62,32 @@ describe("REJECT_CATEGORIES", () => {
     expect(findRejectCategory(3)?.usageType).toBe("00037");
     expect(findRejectCategory(5)).toBeUndefined();
     expect(findRejectCategory("1")).toBeUndefined();
+  });
+});
+
+describe("rejectCategoryTotals", () => {
+  it("menjumlah qty per Reject 1-4, urut kategori, termasuk yang 0", () => {
+    const totals = rejectCategoryTotals([
+      { category: 3, qty: 555 },
+      { category: 1, qty: 195 },
+      { category: 1, qty: 115 },
+      { category: 4, qty: 10 },
+    ]);
+
+    expect(totals.map((t) => [t.label, t.qty])).toEqual([
+      ["Reject 1", 310],
+      ["Reject 2", 0],
+      ["Reject 3", 555],
+      ["Reject 4", 10],
+    ]);
+  });
+
+  it("daftar kosong -> keempat kategori bernilai 0", () => {
+    expect(rejectCategoryTotals([]).map((t) => t.qty)).toEqual([0, 0, 0, 0]);
+  });
+
+  it("membawa keterangan kategori untuk tooltip", () => {
+    expect(rejectCategoryTotals([])[2]).toMatchObject({ no: 3, description: "Printing" });
   });
 });
 

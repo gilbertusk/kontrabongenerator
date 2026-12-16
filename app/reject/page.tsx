@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { parseGoodsReceiptWorkbook, GoodsReceiptParseResult } from "@/lib/parseGoodsReceipt";
-import { REJECT_CATEGORIES, slipSeqNo } from "@/lib/internalUse";
+import { REJECT_CATEGORIES, rejectCategoryTotals, slipSeqNo, type RejectCategoryTotal } from "@/lib/internalUse";
 import Intro from "../Intro";
 import AppTopbar from "../AppTopbar";
 import FileDrop from "../FileDrop";
@@ -17,11 +17,8 @@ import { useGenerateFile } from "../_internal-use/useGenerateFile";
 import RejectTable, { RejectItem, toRejectItems } from "./RejectTable";
 
 /** "Reject 1 11.902 · Reject 3 1.101" (kategori yang qty-nya 0 dilewati). */
-function categoryTotals(items: readonly RejectItem[]): string {
-  return REJECT_CATEGORIES.map((c) => ({
-    label: c.label,
-    qty: items.filter((i) => i.category === c.no).reduce((s, i) => s + i.qty, 0),
-  }))
+function categoryTotalsText(totals: readonly RejectCategoryTotal[]): string {
+  return totals
     .filter((t) => t.qty > 0)
     .map((t) => `${t.label} ${formatQty(t.qty)}`)
     .join(" · ");
@@ -51,6 +48,7 @@ export default function RejectPage() {
   const selectedItems = items.filter((i) => selectedIds.has(i.id));
   const exportIndex = new Map(selectedItems.map((item, i) => [item.id, i] as const));
   const totalQty = selectedItems.reduce((sum, i) => sum + i.qty, 0);
+  const perCategory = rejectCategoryTotals(selectedItems);
   const slipCount = selectedItems.length ? slipSeqNo(selectedItems.length - 1) : 0;
   const isAllSelected = items.length > 0 && selectedItems.length === items.length;
 
@@ -111,7 +109,7 @@ export default function RejectPage() {
   }
 
   const sidebarMessage = parseError || parseResult?.warnings.join(" ") || "";
-  const readyText = `${selectedItems.length} baris · ${slipCount} slip · ${categoryTotals(selectedItems)}`;
+  const readyText = `${selectedItems.length} baris · ${slipCount} slip · ${categoryTotalsText(perCategory)}`;
 
   return (
     <>
@@ -207,6 +205,11 @@ export default function RejectPage() {
           stats={[
             { label: "Terpilih", value: `${selectedItems.length} / ${items.length} baris` },
             { label: "Slip", value: String(slipCount) },
+            ...perCategory.map((c) => ({
+              label: c.label,
+              value: formatQty(c.qty),
+              title: `${c.label}: ${c.description} (Usage Type ${c.usageType})`,
+            })),
             { label: "Total qty reject", value: formatQty(totalQty), isTotal: true },
           ]}
           hint="1 baris laporan bisa jadi beberapa baris file: satu per kategori Reject 1-4."
