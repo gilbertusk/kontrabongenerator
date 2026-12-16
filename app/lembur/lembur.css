@@ -121,6 +121,15 @@
   color: var(--amber);
 }
 
+/* koreksi yang diambil otomatis dari MASTER LEMBUR */
+.koreksi-list .src {
+  margin-left: 4px;
+  font-weight: 600;
+  color: var(--amber);
+  text-decoration: none;
+  cursor: help;
+}
+
 /* ---------- tabel karyawan x tanggal ---------- */
 
 table.invoices.lembur {
