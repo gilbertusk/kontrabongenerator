@@ -735,8 +735,14 @@ table.invoices .status-col {
 
 .stats {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
-  gap: 32px;
+  gap: 8px 32px;
+}
+
+/* label & angka tidak dipatah; kalau sempit, angka turun ke baris kedua */
+.stats > div {
+  white-space: nowrap;
 }
 
 .stats .k {

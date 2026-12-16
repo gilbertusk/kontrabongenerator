@@ -1,4 +1,10 @@
-export type Stat = { label: string; value: string; isTotal?: boolean };
+export type Stat = {
+  label: string;
+  value: string;
+  isTotal?: boolean;
+  /** keterangan saat kursor di atas angka */
+  title?: string;
+};
 
 type Props = {
   stats: readonly Stat[];
@@ -33,7 +39,7 @@ export default function GenerateBar({
     <footer className="actionbar">
       <div className="stats">
         {stats.map((s) => (
-          <div key={s.label}>
+          <div key={s.label} title={s.title}>
             <span className="k">{s.label}</span>
             <span className={`v mono${s.isTotal ? " total" : ""}`}>{s.value}</span>
           </div>

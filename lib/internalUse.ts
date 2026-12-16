@@ -63,6 +63,20 @@ export function findRejectCategory(no: unknown): RejectCategory | undefined {
   return REJECT_CATEGORIES.find((c) => c.no === no);
 }
 
+export interface RejectCategoryTotal extends RejectCategory {
+  qty: number;
+}
+
+/** Jumlah qty per kategori, selalu Reject 1-4 berurutan (kategori kosong = 0). */
+export function rejectCategoryTotals(
+  items: readonly { category: RejectCategoryNo; qty: number }[]
+): RejectCategoryTotal[] {
+  return REJECT_CATEGORIES.map((c) => ({
+    ...c,
+    qty: items.filter((i) => i.category === c.no).reduce((sum, i) => sum + i.qty, 0),
+  }));
+}
+
 /* ---------- tanggal ---------- */
 
 interface DateParts {
