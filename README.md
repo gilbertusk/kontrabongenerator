@@ -27,10 +27,17 @@ app/
   invoice-js/PaymentFilter.tsx  -> centang per metode pembayaran
   invoice-js/SheetNotices.tsx   -> cek total sheet, tanggal dibalik, baris dilewati
   invoice-js/invoice-js.css     -> styling khusus menu Invoice JS
+  lembur/page.tsx         -> menu Rekap Lembur (absensi -> Master, Normal, 4 Jam; semua di browser)
+  lembur/useRekapLembur.ts      -> state: baca file, hari libur, koreksi jam, hasil rekap
+  lembur/LemburTable.tsx        -> tabel karyawan x tanggal; klik / panah + Enter untuk koreksi
+  lembur/LemburRow.tsx          -> satu baris karyawan + kotak isian jam
+  lembur/LiburPicker.tsx        -> kalender hari libur (Minggu otomatis)
+  lembur/KoreksiList.tsx        -> daftar koreksi jam + batal
+  lembur/lembur.css             -> styling khusus menu Rekap Lembur
   _internal-use/          -> bagian tampilan yang sama di menu Free Qty, Reject
                              & Invoice JS (ringkasan, tombol, centang baris)
   AppTopbar.tsx           -> baris atas semua halaman (logo, menu, perusahaan)
-  TopNav.tsx              -> menu: Kontrabon | Internal Use Free Qty | Internal Use Reject | Invoice JS
+  TopNav.tsx              -> menu: Kontrabon | Internal Use Free Qty | Internal Use Reject | Invoice JS | Rekap Lembur
   FileDrop.tsx            -> kotak upload/drag file .xlsx (dipakai kedua menu)
   DragHandle.tsx          -> pegangan ⠿ untuk menyeret baris invoice
   useRowDrag.ts           -> logika seret-lepas baris + tombol panah atas/bawah
@@ -70,6 +77,10 @@ lib/
   ringkasanJsPdf.ts       -> PDF ringkasan: total, rekap metode, daftar invoice
   rekapInvoiceJsXlsx.ts   -> Rekap Invoice JS (.xlsx): satu baris per invoice + TOTAL
   buildInvoiceJs.ts       -> rangkai semua PDF invoice JS jadi satu ZIP
+  lembur.ts               -> aturan lembur: pembagian Normal / 4 Jam, periode, hari libur
+  lemburKoreksi.ts        -> koreksi jam di tabel (isian, timpa data mesin, daftar koreksi)
+  parseAbsensiLembur.ts   -> baca sheet Database (+ Index Data, MASTER LEMBUR) jadi jam lembur per karyawan
+  rekapLemburXlsx.ts      -> Excel 3 sheet: MASTER LEMBUR, REKAP LEMBUR NORMAL, REKAP LEMBUR 4 JAM
   pdfDraw.ts              -> pembantu gambar PDF (teks, garis, bungkus baris)
   terbilang.ts            -> konversi nominal ke terbilang (Rupiah, USD, invoice JS)
   *.test.ts               -> tes otomatis (vitest)
@@ -583,6 +594,58 @@ dengan `Invoice_JS_November_2026_semua.pdf`: teks, posisi (selisih di bawah
 0,15 pt), garis, dan kotak. Tanpa metode "Transfer Rek Shille" tersisa 53
 invoice senilai Rp 22.773.247,84. Sheet Agust, Sept, dan Okt juga cocok
 dengan baris Total-nya masing-masing (2, 39, dan 10 tanggal dibalik).
+
+## Menu Rekap Lembur
+
+Menu kelima (`/lembur`) menggantikan rumus di spreadsheet lembur
+(Database -> sheet harian -> MASTER LEMBUR -> REKAP LEMBUR NORMAL & 4 JAM).
+**Semua diproses di browser**: file absensi tidak dikirim ke server, dan
+file Excel hasilnya juga dibuat di browser.
+
+Alur pakai:
+
+1. Upload spreadsheet absensi (`.xlsx`). Yang dibaca:
+   - sheet **Database** (atau sheet lain dengan kolom `No. ID`, `Nama`,
+     `Lembur`, dan `Periode` YYMMDD atau `Tanggal`): jam lembur per karyawan
+     per hari. Kolom dicari dari nama header. `Lembur` boleh angka, `2,5`,
+     atau `2:30`. Dua baris di tanggal yang sama dijumlah dan diberi tahu.
+   - sheet **Index Data** (kalau ada): Nama & Dept. per `NO. MESIN`.
+   - sheet **MASTER LEMBUR** (kalau ada): daftar dan urutan karyawan. Karyawan
+     baru yang belum ada di Master ditambahkan di bawah (urut Dept., nama).
+     Jamnya tetap dari Database, bukan dari Master.
+2. Periode diambil dari tanggal paling awal s.d. paling akhir (maks. 45 hari).
+   **Hari Minggu otomatis jadi hari libur**; tanggal merah lain diklik di
+   kalender kolom kiri.
+3. Koreksi jam di tabel kalau perlu (pengganti angka yang dulu diketik manual
+   di kolom OT sheet harian): klik angka (atau pindah dengan panah lalu
+   Enter), ketik jam, Enter. Sel yang
+   dikoreksi berwarna kuning dan tercatat di **Koreksi Jam** (bisa dibatalkan).
+4. Klik **Generate & Download Rekap Lembur (Excel)**.
+
+Aturan pembagian (sama dengan rumus di sheet rekap):
+
+| Jam lembur | Hari kerja: Rekap Normal | Hari kerja: Rekap 4 Jam |
+| --- | --- | --- |
+| 1-3 jam | penuh | - |
+| 4 jam | - | 4 |
+| 5-7 jam | jam - 4 | 4 |
+| 8 jam ke atas | - | penuh |
+
+Hari libur masuk penuh ke Rekap Normal.
+
+File hasil (`Rekap Lembur 24 Okt - 23 Nov 2026.xlsx`) berisi tiga sheet
+dengan tata letak seperti spreadsheet lama: `Nik | Nama | Dept. |` tanggal
+hari kerja `| Total |` (kosong) `|` tanggal hari libur `| Total`, lalu baris
+TOTAL. REKAP LEMBUR 4 JAM hanya punya blok hari kerja. Isinya angka (bukan
+rumus) dan jam 0 dibiarkan kosong, jadi tidak ada rumus yang perlu ditarik
+ke bawah saat karyawan bertambah.
+
+Diuji dengan spreadsheet lembur periode 24 Okt - 23 Nov 2026 (139 karyawan
+di Database, 140 di Master): setelah 12 koreksi manual yang ada di sheet
+harian diterapkan, hasilnya sama persis dengan ketiga sheet lama, sel per
+sel (urutan karyawan, Nama, dan jam), dengan total hari kerja Normal 560 +
+4 Jam 479 = 1.039 jam dan hari libur 112 jam. Tanpa koreksi, data mesin saja
+memberi Normal 549 + 4 Jam 475.
 
 ## Catatan tentang terbilang
 
