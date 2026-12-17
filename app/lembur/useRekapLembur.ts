@@ -17,7 +17,7 @@ export interface RekapLemburState {
   readError: string;
   isReading: boolean;
   libur: ReadonlySet<string>;
-  /** hoursKey -> jam hasil koreksi di tabel */
+  /** hoursKey -> jam hasil koreksi (awalnya angka MASTER LEMBUR yang beda dari mesin) */
   koreksi: ReadonlyMap<string, number>;
   /** jam yang dipakai rekap: data mesin + koreksi */
   hours: ReadonlyMap<string, number>;
@@ -66,7 +66,7 @@ export function useRekapLembur(): RekapLemburState {
       const result = parseAbsensiWorkbook(buffer);
       setData(result);
       setLibur(new Set(defaultLiburDates(result.dates)));
-      setKoreksiMap(new Map());
+      setKoreksiMap(new Map(result.masterKoreksi));
       setLoadId((n) => n + 1);
     } catch (e) {
       if (!isCurrent()) return;

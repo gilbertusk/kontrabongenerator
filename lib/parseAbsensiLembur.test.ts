@@ -94,12 +94,98 @@ describe("parseAbsensiWorkbook", () => {
       { id: "9100001", nama: "ANDI PRATAMA", dept: "4 PRODUKSI" },
       { id: "9100009", nama: "KARYAWAN BARU", dept: "2 DESAIN" },
     ]);
-    // jam tetap dari Database, bukan dari MASTER LEMBUR
+    // data mesin tetap dari Database; angka MASTER LEMBUR yang beda jadi koreksi
     expect(result.hours.has(hoursKey("9100003", "2026-10-24"))).toBe(false);
+    expect(result.masterKoreksi).toEqual(new Map([[hoursKey("9100003", "2026-10-24"), 1]]));
     expect(result.warnings).toEqual([
       "1 karyawan tanpa Dept. (DEDI KURNIAWAN).",
-      "1 karyawan di MASTER LEMBUR tidak punya data absensi; isi jam lemburnya di tabel kalau ada (DEDI KURNIAWAN).",
+      "1 karyawan di MASTER LEMBUR tidak punya data absensi di Database, jadi jam lemburnya hanya dari MASTER LEMBUR (DEDI KURNIAWAN).",
+      "1 karyawan kosong semua di MASTER LEMBUR padahal punya jam lembur di Database; jam dari Database yang dipakai (ANDI PRATAMA).",
     ]);
+  });
+
+  describe("koreksi dari MASTER LEMBUR", () => {
+    // 24 & 26 Okt hari kerja, 25 Okt (Minggu) di blok Hari Libur, seperti sheet aslinya
+    const MASTER_HEAD = [
+      [null, null, null, "Hari Kerja", null, null, null, "Hari Libur"],
+      ["Nik", "Nama", "Dept.", 24, 26, "Total", null, 25, "Total"],
+    ];
+    const DB = [
+      DB_HEADER,
+      dbRow(261024, 9100001, "ANDI", 8),
+      dbRow(261025, 9100001, "ANDI", 0),
+      dbRow(261026, 9100001, "ANDI", 2),
+      dbRow(261024, 9100002, "SARI", 3, "1 SALES"),
+    ];
+
+    it("angka MASTER yang beda dari data mesin jadi koreksi (termasuk tambah jam dan jadi 0)", () => {
+      const master = [
+        ...MASTER_HEAD,
+        [9100001, "ANDI PRATAMA", "4 PRODUKSI", 7, 2, 9, null, 4, 4],
+        [9100002, "SARI WULANDARI", "1 SALES", null, 1, 1, null, null, 0],
+      ];
+      const result = parseAbsensiWorkbook(workbook({ Database: DB, "MASTER LEMBUR": master }));
+
+      expect(result.masterKoreksi).toEqual(
+        new Map([
+          [hoursKey("9100001", "2026-10-24"), 7],
+          [hoursKey("9100001", "2026-10-25"), 4],
+          [hoursKey("9100002", "2026-10-24"), 0],
+          [hoursKey("9100002", "2026-10-26"), 1],
+        ])
+      );
+      // kolom Total tidak dibaca sebagai tanggal; data mesin tidak berubah
+      expect(result.hours.get(hoursKey("9100001", "2026-10-24"))).toBe(8);
+      expect(result.warnings).toEqual([]);
+    });
+
+    it("sel error (#N/A) di MASTER dilewati, bukan dianggap 0", () => {
+      const master = [...MASTER_HEAD, [9100001, "ANDI PRATAMA", "4 PRODUKSI", null, 3, 3, null, null, 0]];
+      const ws = XLSX.utils.aoa_to_sheet(master);
+      ws["D3"] = { t: "e", v: 42, w: "#N/A" } as XLSX.CellObject;
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(DB), "Database");
+      XLSX.utils.book_append_sheet(wb, ws, "MASTER LEMBUR");
+      const result = parseAbsensiWorkbook(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }));
+
+      expect(result.masterKoreksi).toEqual(new Map([[hoursKey("9100001", "2026-10-26"), 3]]));
+    });
+
+    it("tanpa sheet MASTER LEMBUR tidak ada koreksi", () => {
+      expect(parseAbsensiWorkbook(workbook({ Database: DB })).masterKoreksi.size).toBe(0);
+    });
+
+    it("angka hari yang muncul dua kali di periode (> 31 hari) tidak dibaca dan diberi tahu", () => {
+      const db = [DB_HEADER, dbRow(261024, 9100001, "ANDI", 8), dbRow(261124, 9100001, "ANDI", 1)];
+      const master = [
+        ["Nik", "Nama", "Dept.", 24, 25, "Total"],
+        [9100001, "ANDI PRATAMA", "4 PRODUKSI", 5, 3, 8],
+      ];
+      const result = parseAbsensiWorkbook(workbook({ Database: db, "MASTER LEMBUR": master }));
+
+      expect(result.masterKoreksi).toEqual(new Map([[hoursKey("9100001", "2026-10-25"), 3]]));
+      expect(result.warnings).toContain(
+        "Tanggal 24 muncul dua kali di periode Database, jadi kolomnya di MASTER LEMBUR tidak dibaca; cek jam tanggal itu di tabel."
+      );
+    });
+
+    it("MASTER tanpa kolom tanggal yang cocok dengan periode diberi tahu", () => {
+      const master = [["Nik", "Nama", "Dept.", "Total"], [9100001, "ANDI PRATAMA", "4 PRODUKSI", 8]];
+      const result = parseAbsensiWorkbook(workbook({ Database: DB, "MASTER LEMBUR": master }));
+
+      expect(result.masterKoreksi.size).toBe(0);
+      expect(result.warnings).toContain(
+        "MASTER LEMBUR tidak punya kolom tanggal yang cocok dengan periode Database, jadi koreksi di sheet harian tidak terbaca."
+      );
+    });
+
+    it("isi MASTER lebih dari 24 jam (salah ketik) tidak dipakai dan diberi tahu", () => {
+      const master = [...MASTER_HEAD, [9100001, "ANDI PRATAMA", "4 PRODUKSI", 80, 2, 82, null, null, 0]];
+      const result = parseAbsensiWorkbook(workbook({ Database: DB, "MASTER LEMBUR": master }));
+
+      expect(result.masterKoreksi.has(hoursKey("9100001", "2026-10-24"))).toBe(false);
+      expect(result.warnings).toContain("1 sel di MASTER LEMBUR lebih dari 24 jam dan tidak dipakai (ANDI PRATAMA 24 Okt).");
+    });
   });
 
   it("jam lembur boleh teks: 2:30 -> 2,5 jam, 3,5 -> 3,5; yang tidak terbaca diberi peringatan", () => {

@@ -9,7 +9,7 @@ type Props = {
 
 const jamText = (jam: number) => (jam ? formatJam(jam) : "-");
 
-/** Daftar jam yang dikoreksi di tabel (pengganti koreksi manual di sheet harian). */
+/** Daftar jam yang dikoreksi: otomatis dari MASTER LEMBUR (tanda M) atau diketik di tabel. */
 export default function KoreksiList({ entries, onBatal, onBatalSemua }: Props) {
   return (
     <section>
@@ -32,8 +32,18 @@ export default function KoreksiList({ entries, onBatal, onBatalSemua }: Props) {
               <span className="who" title={e.nama}>
                 {e.nama}
               </span>
-              <span className="when">{shortDate(e.dateIso)}</span>
-              <span className="mono change" title={`Data mesin ${jamText(e.mesin)} jam, dikoreksi jadi ${jamText(e.jam)} jam`}>
+              <span className="when">
+                {shortDate(e.dateIso)}
+                {e.isFromMaster && (
+                  <abbr className="src" title="Diambil otomatis dari MASTER LEMBUR">
+                    M
+                  </abbr>
+                )}
+              </span>
+              <span
+                className="mono change"
+                title={`Data mesin ${jamText(e.mesin)} jam, ${e.isFromMaster ? "di MASTER LEMBUR" : "dikoreksi jadi"} ${jamText(e.jam)} jam`}
+              >
                 {jamText(e.mesin)} → <b>{jamText(e.jam)}</b>
               </span>
               <button

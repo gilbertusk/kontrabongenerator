@@ -60,13 +60,16 @@ export interface KoreksiEntry {
   mesin: number;
   /** jam setelah dikoreksi */
   jam: number;
+  /** masih sama dengan angka yang diambil otomatis dari MASTER LEMBUR */
+  isFromMaster: boolean;
 }
 
 /** Daftar koreksi sesuai urutan karyawan di tabel, lalu tanggal. */
 export function listKoreksi(
   koreksi: ReadonlyMap<string, number>,
   mesin: ReadonlyMap<string, number>,
-  employees: readonly LemburEmployee[]
+  employees: readonly LemburEmployee[],
+  fromMaster: ReadonlyMap<string, number> = new Map()
 ): KoreksiEntry[] {
   const position = new Map(employees.map((e, i) => [e.id, i]));
   const namaOf = new Map(employees.map((e) => [e.id, e.nama]));
@@ -76,5 +79,12 @@ export function listKoreksi(
       return { key, id, nama: namaOf.get(id) ?? id, dateIso, mesin: mesin.get(key) ?? 0, jam };
     })
     .sort((a, b) => (position.get(a.id) ?? Infinity) - (position.get(b.id) ?? Infinity) || a.dateIso.localeCompare(b.dateIso))
-    .map(({ key, nama, dateIso, mesin: fromMesin, jam }) => ({ key, nama, dateIso, mesin: fromMesin, jam }));
+    .map(({ key, nama, dateIso, mesin: fromMesin, jam }) => ({
+      key,
+      nama,
+      dateIso,
+      mesin: fromMesin,
+      jam,
+      isFromMaster: fromMaster.get(key) === jam,
+    }));
 }

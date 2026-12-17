@@ -61,9 +61,17 @@ describe("koreksi jam lembur", () => {
     koreksi = setKoreksi(koreksi, mesin, k24, 7);
     koreksi = setKoreksi(koreksi, mesin, hoursKey("B", "2026-10-30"), 1);
     expect(listKoreksi(koreksi, mesin, employees)).toEqual([
-      { key: hoursKey("B", "2026-10-30"), nama: "BUDI", dateIso: "2026-10-30", mesin: 0, jam: 1 },
-      { key: k24, nama: "ANDI", dateIso: "2026-10-24", mesin: 8, jam: 7 },
-      { key: k25, nama: "ANDI", dateIso: "2026-10-25", mesin: 0, jam: 4 },
+      { key: hoursKey("B", "2026-10-30"), nama: "BUDI", dateIso: "2026-10-30", mesin: 0, jam: 1, isFromMaster: false },
+      { key: k24, nama: "ANDI", dateIso: "2026-10-24", mesin: 8, jam: 7, isFromMaster: false },
+      { key: k25, nama: "ANDI", dateIso: "2026-10-25", mesin: 0, jam: 4, isFromMaster: false },
     ]);
+  });
+
+  it("menandai koreksi yang masih sama dengan angka MASTER LEMBUR", () => {
+    const employees = [{ id: ANDI, nama: "ANDI", dept: "" }];
+    const fromMaster = new Map([[k24, 7], [k25, 4]]);
+    // k25 sudah diubah lagi di tabel, jadi bukan angka MASTER lagi
+    const koreksi = new Map([[k24, 7], [k25, 2]]);
+    expect(listKoreksi(koreksi, mesin, employees, fromMaster).map((e) => e.isFromMaster)).toEqual([true, false]);
   });
 });

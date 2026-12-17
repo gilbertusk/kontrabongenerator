@@ -612,14 +612,18 @@ Alur pakai:
    - sheet **Index Data** (kalau ada): Nama & Dept. per `NO. MESIN`.
    - sheet **MASTER LEMBUR** (kalau ada): daftar dan urutan karyawan. Karyawan
      baru yang belum ada di Master ditambahkan di bawah (urut Dept., nama).
-     Jamnya tetap dari Database, bukan dari Master.
+     Angka jam di Master yang **beda dari Database** (koreksi manual di kolom
+     OT sheet harian) langsung dipakai sebagai koreksi: ditandai kuning, masuk
+     daftar **Koreksi Jam** dengan tanda M, dan bisa dibatalkan. Sel error
+     (`#N/A`) dilewati. Diberi peringatan (dan tidak dipakai): isi di atas
+     24 jam, angka hari yang muncul dua kali di periode (> 31 hari), dan baris
+     Master yang kosong semua padahal karyawannya punya jam di Database.
 2. Periode diambil dari tanggal paling awal s.d. paling akhir (maks. 45 hari).
    **Hari Minggu otomatis jadi hari libur**; tanggal merah lain diklik di
    kalender kolom kiri.
-3. Koreksi jam di tabel kalau perlu (pengganti angka yang dulu diketik manual
-   di kolom OT sheet harian): klik angka (atau pindah dengan panah lalu
-   Enter), ketik jam, Enter. Sel yang
-   dikoreksi berwarna kuning dan tercatat di **Koreksi Jam** (bisa dibatalkan).
+3. Koreksi jam lain di tabel kalau perlu: klik angka (atau pindah dengan
+   panah lalu Enter), ketik jam, Enter. Sel yang dikoreksi berwarna kuning dan
+   tercatat di **Koreksi Jam** (bisa dibatalkan).
 4. Klik **Generate & Download Rekap Lembur (Excel)**.
 
 Aturan pembagian (sama dengan rumus di sheet rekap):
@@ -641,11 +645,11 @@ rumus) dan jam 0 dibiarkan kosong, jadi tidak ada rumus yang perlu ditarik
 ke bawah saat karyawan bertambah.
 
 Diuji dengan spreadsheet lembur periode 24 Okt - 23 Nov 2026 (139 karyawan
-di Database, 140 di Master): setelah 12 koreksi manual yang ada di sheet
-harian diterapkan, hasilnya sama persis dengan ketiga sheet lama, sel per
-sel (urutan karyawan, Nama, dan jam), dengan total hari kerja Normal 560 +
-4 Jam 479 = 1.039 jam dan hari libur 112 jam. Tanpa koreksi, data mesin saja
-memberi Normal 549 + 4 Jam 475.
+di Database, 140 di Master): 12 koreksi manual di sheet harian langsung
+terbaca dari MASTER LEMBUR saat upload, dan hasilnya sama persis dengan
+ketiga sheet lama, sel per sel (urutan karyawan, Nama, dan jam), dengan total
+hari kerja Normal 560 + 4 Jam 479 = 1.039 jam dan hari libur 112 jam. Data
+mesin saja (tanpa koreksi) memberi Normal 549 + 4 Jam 475.
 
 ## Catatan tentang terbilang
 

@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx";
-import { LemburEmployee, dateRange, hoursKey, roundJam, shortDate } from "./lembur";
+import { LemburEmployee, dateRange, dayOfMonth, hoursKey, roundJam, shortDate } from "./lembur";
+import { MAX_JAM_SEHARI } from "./lemburKoreksi";
 
 /**
  * Baca spreadsheet absensi (sheet "Database" = data mesin absen, satu baris
@@ -8,6 +9,8 @@ import { LemburEmployee, dateRange, hoursKey, roundJam, shortDate } from "./lemb
  * Kolom dicari dari nama header: No. ID, Nama, Lembur, Departemen, dan
  * Periode (YYMMDD) atau Tanggal. Kalau ada sheet "Index Data" (NO. MESIN,
  * NAMA, DIVISI), Nama & Dept. diambil dari sana, sama seperti MASTER LEMBUR.
+ * Kalau ada sheet MASTER LEMBUR, angka jamnya yang beda dari data mesin
+ * (koreksi manual di sheet harian) dikembalikan sebagai koreksi awal.
  * Semua dibaca di browser; tidak ada data karyawan yang dikirim ke server.
  */
 
@@ -24,8 +27,13 @@ export interface AbsensiLembur {
   employees: LemburEmployee[];
   /** semua tanggal dari data paling awal sampai paling akhir */
   dates: string[];
-  /** hoursKey -> jam lembur (hanya yang > 0) */
+  /** hoursKey -> jam lembur dari data mesin (hanya yang > 0) */
   hours: Map<string, number>;
+  /**
+   * hoursKey -> jam di MASTER LEMBUR yang beda dari data mesin (biasanya
+   * koreksi manual di sheet harian); dipakai sebagai koreksi awal di tabel
+   */
+  masterKoreksi: Map<string, number>;
   warnings: string[];
 }
 
@@ -167,6 +175,97 @@ function readMasterList(ws: XLSX.WorkSheet | undefined): LemburEmployee[] {
   return [...list.values()];
 }
 
+/**
+ * Kolom tanggal di header MASTER LEMBUR: angka hari (24, 26, ...) atau tanggal
+ * Excel. Angka hari yang muncul dua kali di periode (> 31 hari) tidak bisa
+ * dipastikan tanggalnya, jadi dilewati dan dikembalikan di `ambiguousDays`.
+ */
+function masterDateColumns(header: Row, dates: readonly string[]) {
+  const byDay = new Map<number, string[]>();
+  for (const d of dates) byDay.set(dayOfMonth(d), [...(byDay.get(dayOfMonth(d)) ?? []), d]);
+  const columns = new Map<number, string>();
+  const ambiguousDays = new Set<number>();
+  header.forEach((cell, c) => {
+    const exact = tanggalToIso(cell);
+    if (exact) {
+      if (dates.includes(exact)) columns.set(c, exact);
+      return;
+    }
+    if (typeof cell !== "number" || !Number.isInteger(cell)) return;
+    const sameDay = byDay.get(cell) ?? [];
+    if (sameDay.length === 1) columns.set(c, sameDay[0]);
+    else if (sameDay.length > 1) ambiguousDays.add(cell);
+  });
+  return { columns, ambiguousDays: [...ambiguousDays] };
+}
+
+/** Jam di satu sel MASTER LEMBUR; null = tidak bisa dipakai (error, rumus tanpa nilai, teks). */
+function masterJam(ws: XLSX.WorkSheet, address: string): number | null {
+  const cell = ws[address] as XLSX.CellObject | undefined;
+  if (!cell) return 0;
+  if (cell.t === "e") return null;
+  if (cell.v === undefined || cell.v === null) return cell.f ? null : 0;
+  const jam = parseJam(lemburValue(ws, address, cell.v));
+  return Number.isNaN(jam) ? null : jam ?? 0;
+}
+
+interface MasterHours {
+  /** Nik -> (tanggal -> jam) */
+  byId: Map<string, Map<string, number>>;
+  /** angka hari yang muncul dua kali di periode; kolomnya tidak dibaca */
+  ambiguousDays: number[];
+  /** header ada, tapi tidak satu pun kolom tanggal cocok dengan periode */
+  hasNoDateColumns: boolean;
+  /** hoursKey yang isinya lebih dari 24 jam (salah ketik); tidak dipakai */
+  tooLong: string[];
+}
+
+/** MASTER LEMBUR: jam per Nik per tanggal untuk tanggal di periode absensi. */
+function readMasterHours(ws: XLSX.WorkSheet | undefined, dates: readonly string[]): MasterHours {
+  const result: MasterHours = { byId: new Map(), ambiguousDays: [], hasNoDateColumns: false, tooLong: [] };
+  const rows = ws ? sheetRows(ws) : [];
+  const header = findHeader(rows, MASTER_HEADER.required);
+  if (!ws || !header) return result;
+  const { columns, ambiguousDays } = masterDateColumns(rows[header.index], dates);
+  result.ambiguousDays = ambiguousDays;
+  result.hasNoDateColumns = columns.size === 0 && ambiguousDays.length === 0;
+  const { s: start } = XLSX.utils.decode_range(ws["!ref"] ?? "A1");
+  rows.slice(header.index + 1).forEach((row, i) => {
+    const id = text(row[header.columns.get("nik") as number]);
+    if (!id || result.byId.has(id)) return;
+    const byDate = new Map<string, number>();
+    columns.forEach((dateIso, c) => {
+      const jam = masterJam(ws, XLSX.utils.encode_cell({ r: start.r + header.index + 1 + i, c: start.c + c }));
+      if (jam !== null && jam > MAX_JAM_SEHARI) result.tooLong.push(hoursKey(id, dateIso));
+      else if (jam !== null) byDate.set(dateIso, jam);
+    });
+    result.byId.set(id, byDate);
+  });
+  return result;
+}
+
+/**
+ * Angka MASTER LEMBUR yang beda dari data mesin. Baris MASTER yang kosong
+ * semua padahal mesin mencatat lembur (mis. pencarian nama di sheet gagal)
+ * tidak dipakai; Nik-nya dikembalikan di `ignored`.
+ */
+function masterCorrections(master: ReadonlyMap<string, ReadonlyMap<string, number>>, mesin: ReadonlyMap<string, number>) {
+  const koreksi = new Map<string, number>();
+  const ignored: string[] = [];
+  master.forEach((byDate, id) => {
+    const mesinJam = (dateIso: string) => mesin.get(hoursKey(id, dateIso)) ?? 0;
+    const isEmpty = [...byDate.values()].every((jam) => jam === 0);
+    if (isEmpty && [...byDate.keys()].some((d) => mesinJam(d) > 0)) {
+      ignored.push(id);
+      return;
+    }
+    byDate.forEach((jam, dateIso) => {
+      if (jam !== mesinJam(dateIso)) koreksi.set(hoursKey(id, dateIso), jam);
+    });
+  });
+  return { koreksi, ignored };
+}
+
 /** Sheet "Index Data": NO. MESIN -> nama & divisi. */
 function readIndexData(ws: XLSX.WorkSheet | undefined): Map<string, IndexEntry> {
   const index = new Map<string, IndexEntry>();
@@ -299,7 +398,34 @@ function buildWarnings(attendance: Attendance, employees: readonly LemburEmploye
       : "",
     noDept.length ? `${noDept.length} karyawan tanpa Dept. (${names(noDept)}).` : "",
     noAttendance.length
-      ? `${noAttendance.length} karyawan di MASTER LEMBUR tidak punya data absensi; isi jam lemburnya di tabel kalau ada (${names(noAttendance)}).`
+      ? `${noAttendance.length} karyawan di MASTER LEMBUR tidak punya data absensi di Database, jadi jam lemburnya hanya dari MASTER LEMBUR (${names(noAttendance)}).`
+      : "",
+  ].filter(Boolean);
+}
+
+/** Peringatan soal angka MASTER LEMBUR yang tidak bisa / tidak dipakai sebagai koreksi. */
+function masterWarnings(master: MasterHours, ignored: readonly string[], employees: readonly LemburEmployee[]): string[] {
+  const namaOf = new Map(employees.map((e) => [e.id, e.nama]));
+  const emptyInMaster = employees.filter((e) => ignored.includes(e.id));
+  const tooLong = master.tooLong.slice(0, MAX_ROWS_LISTED).map((key) => {
+    const [id, dateIso] = key.split("|");
+    return `${namaOf.get(id) ?? id} ${shortDate(dateIso)}`;
+  });
+  return [
+    master.hasNoDateColumns
+      ? "MASTER LEMBUR tidak punya kolom tanggal yang cocok dengan periode Database, jadi koreksi di sheet harian tidak terbaca."
+      : "",
+    master.ambiguousDays.length
+      ? `Tanggal ${master.ambiguousDays.join(", ")} muncul dua kali di periode Database, jadi kolomnya di MASTER LEMBUR tidak dibaca; cek jam tanggal itu di tabel.`
+      : "",
+    master.tooLong.length
+      ? `${master.tooLong.length} sel di MASTER LEMBUR lebih dari ${MAX_JAM_SEHARI} jam dan tidak dipakai (${tooLong.join(", ")}).`
+      : "",
+    emptyInMaster.length
+      ? `${emptyInMaster.length} karyawan kosong semua di MASTER LEMBUR padahal punya jam lembur di Database; jam dari Database yang dipakai (${emptyInMaster
+          .slice(0, MAX_ROWS_LISTED)
+          .map((e) => e.nama)
+          .join(", ")}).`
       : "",
   ].filter(Boolean);
 }
@@ -321,13 +447,21 @@ export function parseAbsensiWorkbook(buffer: ArrayBuffer | Uint8Array): AbsensiL
   }
 
   const index = readIndexData(located.index ? wb.Sheets[located.index] : undefined);
-  const master = readMasterList(located.master ? wb.Sheets[located.master] : undefined);
+  const masterSheet = located.master ? wb.Sheets[located.master] : undefined;
+  const master = readMasterList(masterSheet);
   const employees = assembleEmployees(attendance.people, index, master);
+  const dates = dateRange(firstDate, lastDate);
+  const masterHours = readMasterHours(masterSheet, dates);
+  const fromMaster = masterCorrections(masterHours.byId, attendance.hours);
   return {
     sheetName: sheet.name,
     employees,
-    dates: dateRange(firstDate, lastDate),
+    dates,
     hours: attendance.hours,
-    warnings: buildWarnings(attendance, employees, master),
+    masterKoreksi: fromMaster.koreksi,
+    warnings: [
+      ...buildWarnings(attendance, employees, master),
+      ...masterWarnings(masterHours, fromMaster.ignored, employees),
+    ],
   };
 }

@@ -43,7 +43,7 @@ export default function RekapLemburPage() {
   const [message, setMessage] = useState({ error: "", success: "" });
 
   const dates = data?.dates ?? [];
-  const koreksiEntries = data ? listKoreksi(state.koreksi, data.hours, data.employees) : [];
+  const koreksiEntries = data ? listKoreksi(state.koreksi, data.hours, data.employees, data.masterKoreksi) : [];
   const normalizedQuery = query.trim().toLowerCase();
   const shownRows = (rekap?.rows ?? []).filter((r) => matchesFilter(r, normalizedQuery, isOnlyLembur));
   const blocker = state.isReading ? "Sedang membaca file..." : data ? "" : "Belum ada data absensi yang dibaca.";
@@ -149,6 +149,13 @@ export default function RekapLemburPage() {
                 {w}
               </p>
             ))}
+            {data && data.masterKoreksi.size > 0 && (
+              <p className="notice">
+                Saat upload, <b>{data.masterKoreksi.size} sel</b> jam lembur diambil dari MASTER LEMBUR karena angkanya
+                beda dengan data mesin (koreksi di sheet harian). Yang masih dipakai ditandai M di daftar Koreksi Jam
+                dan bisa dibatalkan.
+              </p>
+            )}
             {totals && (
               <p className="notice ok">
                 Hari kerja: Normal <b>{formatJam(totals.normalKerja)}</b> + 4 Jam <b>{formatJam(totals.empatJam)}</b> ={" "}
